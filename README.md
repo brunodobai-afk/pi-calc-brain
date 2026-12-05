@@ -60,12 +60,14 @@ That automatically:
 - **`.sh` / Linux apps**: Any Linux script or binary runs in `Xvfb 320x240` with `/dev/uinput` mapping.
 - **ROMs (`.gb`, `.gbc`, `.gba`, `.nes`, `.sfc`, `.md`)**: Supported automatically if `mgba-qt`, `mednafen`, or `retroarch` is installed on the Pi (`sudo apt install -y mgba-qt`).
 
-### Controls
-- **Launcher:** `[UP]/[DOWN]` select, `[ENTER]` or `[2nd]` launch, `[ALPHA]` rescan `~/pi_games/`, `[ON]` exit back to TI-OS.
-- **`[MODE]` cycles 3 input modes inside Browser / X11 Terminal / Games:**
-  1. **`GAME` mode:** Arrows = Arrow keys, `[Y=]` = Ctrl (Fire), `[ZOOM]` = Space (Open/Jump), `[2nd]` = Z, `[ALPHA]` = X, `[TRACE]` = Y, `[ANNUL/CLEAR]` = Esc
-  2. **`abc` / `123` typing mode:** Type `a-z` using the **green `[ALPHA]` letters printed on your TI-83 keypad**! Press **`[ALPHA]`** inside typing boxes or X11 `abc` mode to switch **`abc` -> `ABC` -> `123` (real `0-9` digits!) -> `SYM` symbol grid** (`[0]` = Space in `abc`, `0` in `123`; `[.]` = `.`, `[(-)]` = `/`, `[X,T,0,n]` = `:`, `[+]` = `-`, hold `[2nd]` = Shift, `[ENTER]` = Return/Submit, `[DEL]` = BackSpace, `[ANNUL/CLEAR]` = Cancel).
-  3. **`MOUSE` mode:** Arrows = Move Cursor, `[2nd]` = Left Click, `[ALPHA]` = Right Click, `[+]`/`[-]` = Scroll Up/Down
+### Controls & PS4 Dynamic UI
+- **PS4-Style Launcher & Live Clock:** `[LEFT]/[RIGHT]` scroll horizontally through covers or the Top System Function Bar (`Store`, `PibFetch`, `Network`, `Ongezellig`, `Video`, `Browser`, `Settings`), `[UP]/[DOWN]` switch between Top Bar & Content Covers, `[ENTER]` or `[2nd]` starts, `[STAT]` opens Display Settings, `[ALPHA]` rescans `~/pi_games/`, `[ON]` exits back to TI-OS.
+- **`[MODE]` cycles 4 input modes inside Browser / X11 Terminal / Games:**
+  1. **`GAME` mode:** Arrows = Arrow keys, `[Y=]` = Ctrl (Fire), `[ZOOM]` = Space (Open/Jump), `[2nd]` = Z, `[ALPHA]` = X, `[TRACE]` = Y, `0`–`9` = `0`–`9`, `[ANNUL/CLEAR]` = Esc
+  2. **`abc` typing mode:** Type `a-z` using the **green `[ALPHA]` letters printed on your TI-83 keypad** (press `[ALPHA]` or `[MODE]` anytime to switch straight to `123` numbers!).
+  3. **`123` numeric mode:** Keys `0`–`9` type digits `0`–`9` (`[2nd]+0..9` = `!@#$%^&*()`), plus `[.]` `.`, `[(-)]` `-`, `[+]` `+`, `[*]` `*`, `[/]` `/`, `[X,T,0,n]` `_`, `[STAT]` `@` (with full `SYM` grid in Wi-Fi/Store/YouTube dialogs!).
+  4. **`MOUSE` mode:** Arrows = Move Cursor, `[2nd]` = Left Click, `[ALPHA]` = Right Click, `[+]`/`[-]` = Scroll Up/Down
+- **`pibfetch` (`pibfetch (Perf/DLSS)`):** Live system fetch & PS4 performance monitor showing real USB wire speed (`KB/s` + `[Y=]` Burst Probe + `RTT`), `CPU%`, `RAM MB`, Temp, SD storage, Clock, plus interactive **`PiB-DLSS`** (`OFF / QUALITY / BALANCED / ULTRA` — CAS edge sharpening + temporal anti-shimmer) and **`FrameGen`** (`OFF / AUTO / ALWAYS` — motion-compensated half-step frame synthesis).
 - **App Store (`App Store (Ubuntu)`):** Ubuntu-inspired graphical store right on your calculator! Browse **Featured**, **Games** (`Freedoom`, `OpenArena`, `Bastet`, `nInvaders`, `OpenTTD`, ...), **Emulators** (`ScummVM`, `mGBA`, `Mednafen`, `DOSBox`), **Media** (`VLC`, `mtPaint`, `Audacious`), **Internet** (`NetSurf`, `Lynx`), and **Tools** (`htop`, `mc`, `micro`), OR search 60,000+ Debian/Pi APT packages (`[Y=]`), install/remove with live progress bars, and auto-create launcher shortcuts.
 - **Wi-Fi Settings (`Wi-Fi Settings`):** Scan nearby SSIDs with live signal bars, connect/forget saved profiles, add hidden SSIDs, toggle Wi-Fi radio / `power_save off` quick-fix, and type passwords using full **`abc` / `ABC` / `123` (digits `0-9`) / `SYM`** keypad modes (`[MODE]` shows/hides password).
 - **Web Browser (`Web Browser (NetSurf)`):** Starts in `MOUSE` mode on `lite.duckduckgo.com`. Press **`[ENTER]`** to start typing directly into the search bar (clicks aimed box if you moved the cursor, or keeps page autofocus!), type your search/URL with debounced green keys (no double letters!), and press **`[ENTER]`** to submit and return to `MOUSE` mode (`[Y=]` jumps to URL bar).

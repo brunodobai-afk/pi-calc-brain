@@ -24,6 +24,7 @@ from pibrain_protocol import (
     LCD_HEIGHT,
     LCD_WIDTH,
     RES_FULL,
+    current_clock_str,
     draw_tiny_text,
     effective_res_mode,
     res_dims,
@@ -641,13 +642,14 @@ def render_store_list(
     img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), UB_BG)
     d = ImageDraw.Draw(img)
 
-    # Ubuntu Store Header
+    # Ubuntu Store Header + Live Clock
+    clk = current_clock_str()
     d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=UB_HDR)
     d.line([0, 24, LCD_WIDTH - 1, 24], fill=UB_ORANGE, width=2)
     d.ellipse([6, 4, 20, 18], fill=UB_ORANGE)
     d.text((10, 6), "U", font=FONT_SM, fill=(255, 255, 255))
     d.text((25, 5), "UBUNTU PI STORE", font=FONT_LG, fill=(255, 242, 245))
-    d.text((210, 7), f"SD:{free_gb:.1f}GB Free", font=FONT_SM, fill=(245, 205, 180))
+    d.text((196, 7), f"{free_gb:.1f}GB | {clk}", font=FONT_SM, fill=(255, 224, 200))
 
     # Category Tab Strip (3 visible around current)
     d.rectangle([0, 26, LCD_WIDTH - 1, 45], fill=(38, 18, 34))

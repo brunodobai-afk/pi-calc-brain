@@ -21,12 +21,25 @@ from pibrain_protocol import (
     LCD_HEIGHT,
     LCD_WIDTH,
     RES_FULL,
+    current_clock_str,
     draw_tiny_text,
     effective_res_mode,
     res_dims,
     scale_array_to_res,
 )
-from pibrain_ui import FONT_LG, FONT_MD, FONT_SM, run_admin_json, run_text_prompt
+from pibrain_ui import (
+    FONT_LG,
+    FONT_MD,
+    FONT_SM,
+    PS4_ACCENT,
+    PS4_BORDER,
+    PS4_CARD,
+    PS4_CARD_SEL,
+    PS4_GLOW,
+    ps4_backdrop,
+    run_admin_json,
+    run_text_prompt,
+)
 
 
 class WifiBackend:
@@ -123,12 +136,13 @@ def render_wifi_screen(
     ps = str(status.get("power_save") or "?")
     sig = int(status.get("signal") or 0)
 
+    clk = current_clock_str()
     tw, th = res_dims(res_mode)
     if tw < 240:
-        arr = np.full((th, tw, 3), (12, 16, 28), dtype=np.uint8)
-        arr[:7, :] = (24, 42, 72)
+        arr = ps4_backdrop(tw, th).copy()
+        arr[:7, :] = (7, 22, 58)
         mc = max(10, (tw - 2) // 4)
-        hdr = f"WIFI:{conn_ssid[:8] if conn_ssid else 'OFFLINE'}"
+        hdr = f"WIFI:{conn_ssid[:8] if conn_ssid else clk}"
         draw_tiny_text(arr, 1, 1, hdr[:mc], (130, 240, 200))
         st_ln = busy_msg if busy_msg else (f"IP:{ip_str or 'none'} PS:{ps}")
         draw_tiny_text(arr, 1, 9, st_ln[:mc], (255, 225, 130) if busy_msg else (180, 210, 235))
@@ -143,47 +157,48 @@ def render_wifi_screen(
             ry = top_y + slot * 7
             is_sel = idx == selected
             if is_sel:
-                arr[ry : ry + 6, :] = (36, 92, 128)
+                arr[ry : ry + 6, :] = (24, 78, 168)
             prefix = "*" if r.get("in_use") else (">" if is_sel else " ")
             lbl = f"{prefix}{r['ssid']}"
-            col = (110, 250, 175) if r.get("in_use") else ((255, 255, 255) if is_sel else (200, 215, 235))
+            col = (110, 250, 175) if r.get("in_use") else ((255, 255, 255) if is_sel else (200, 220, 255))
             draw_tiny_text(arr, 1, ry + 1, lbl[:mc], col)
-        arr[th - 7 :, :] = (20, 28, 46)
+        arr[th - 7 :, :] = (7, 20, 52)
         ftr = notice if notice else "[ENT]SEL [ALPHA]SCAN"
-        draw_tiny_text(arr, 1, th - 6, ftr[:mc], (250, 225, 130) if notice else (175, 200, 230))
+        draw_tiny_text(arr, 1, th - 6, ftr[:mc], (250, 225, 130) if notice else (175, 210, 245))
         return arr
 
-    img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (12, 16, 28))
+    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
 
-    # Top Header
-    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(24, 34, 58))
-    d.line([0, 24, LCD_WIDTH - 1, 24], fill=(64, 175, 245), width=1)
-    d.text((8, 5), "WI-FI SETTINGS", font=FONT_LG, fill=(240, 248, 255))
+    # PS4 Top Header + Clock
+    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(7, 22, 58))
+    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PS4_ACCENT, width=1)
+    d.text((8, 5), "PS4 NETWORK", font=FONT_LG, fill=(240, 248, 255))
 
     if busy_msg:
-        pill_col, pill_txt = (145, 95, 26), "WORKING..."
+        pill_col, pill_txt = (145, 95, 26), "BUSY..."
     elif radio == "off":
-        pill_col, pill_txt = (145, 42, 42), "RADIO OFF"
+        pill_col, pill_txt = (145, 42, 42), "OFF"
     elif conn_ssid and ip_str:
-        pill_col, pill_txt = (28, 112, 68), "CONNECTED"
+        pill_col, pill_txt = (28, 118, 72), "ONLINE"
     elif conn_ssid:
-        pill_col, pill_txt = (128, 95, 28), "ASSOCIATED"
+        pill_col, pill_txt = (128, 95, 28), "LINKING"
     else:
         pill_col, pill_txt = (90, 52, 42), "OFFLINE"
-    d.rectangle([224, 4, 312, 20], fill=pill_col)
-    d.text((230, 6), pill_txt[:12], font=FONT_SM, fill=(255, 255, 255))
+    d.rectangle([188, 4, 266, 20], fill=pill_col)
+    d.text((195, 6), pill_txt[:10], font=FONT_SM, fill=(255, 255, 255))
+    d.text((274, 6), clk, font=FONT_MD, fill=(225, 242, 255))
 
     # Status Card
-    d.rectangle([8, 29, LCD_WIDTH - 9, 60], fill=(20, 28, 46), outline=(52, 74, 112))
+    d.rectangle([8, 29, LCD_WIDTH - 9, 60], fill=PS4_CARD, outline=PS4_BORDER)
     if busy_msg:
         d.text((14, 38), busy_msg[:44], font=FONT_MD, fill=(255, 226, 130))
     elif conn_ssid:
         d.text((14, 32), f"SSID: {conn_ssid[:24]} ({sig}%)", font=FONT_MD, fill=(135, 245, 195))
-        d.text((14, 46), f"IP: {ip_str or 'DHCP...'}   |   PowerSave: {ps}", font=FONT_SM, fill=(195, 215, 240))
+        d.text((14, 46), f"IP: {ip_str or 'DHCP...'}   |   PowerSave: {ps}", font=FONT_SM, fill=(195, 222, 255))
     else:
         d.text((14, 32), f"Not Connected  |  Radio: {radio.upper()}", font=FONT_MD, fill=(255, 200, 150))
-        d.text((14, 46), "Select a Wi-Fi below or press [ALPHA] to Rescan", font=FONT_SM, fill=(185, 205, 230))
+        d.text((14, 46), "Select Wi-Fi below or press [ALPHA] to Rescan", font=FONT_SM, fill=(190, 215, 245))
 
     # List rows
     list_top = 66
@@ -197,8 +212,8 @@ def render_wifi_screen(
         y1 = y0 + row_h - 3
         is_sel = idx == selected
         in_use = bool(r.get("in_use"))
-        bg = (36, 86, 122) if is_sel else ((20, 44, 38) if in_use else (18, 24, 40))
-        outline = (90, 210, 255) if is_sel else ((70, 195, 130) if in_use else (38, 48, 72))
+        bg = PS4_CARD_SEL if is_sel else ((16, 56, 56) if in_use else PS4_CARD)
+        outline = PS4_GLOW if is_sel else ((80, 210, 145) if in_use else PS4_BORDER)
         d.rectangle([8, y0, LCD_WIDTH - 9, y1], fill=bg, outline=outline)
 
         if r["kind"] == "net":
@@ -207,13 +222,13 @@ def render_wifi_screen(
             d.text((34, y0 + 2), f"{mark} {r['ssid'][:22]}", font=FONT_MD, fill=(255, 255, 255))
             sec = str(r.get("security") or "OPEN").replace("WPA1 ", "")[:10]
             tag = "ACTIVE" if in_use else ("SAVED" if r.get("saved") else sec)
-            tag_col = (120, 250, 180) if in_use else ((150, 220, 255) if r.get("saved") else (190, 205, 225))
+            tag_col = (120, 250, 180) if in_use else ((150, 220, 255) if r.get("saved") else (195, 215, 245))
             d.text((228, y0 + 6), f"{tag[:9]} {r['signal']:>2}%", font=FONT_SM, fill=tag_col)
         else:
             d.text((16, y0 + 6), r["ssid"][:36], font=FONT_MD, fill=(245, 228, 175))
 
-    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(18, 25, 42))
-    d.line([0, 214, LCD_WIDTH - 1, 214], fill=(48, 70, 105), width=1)
+    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(7, 20, 52))
+    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PS4_BORDER, width=1)
     foot = notice if notice else "[ENTER]Connect  [ALPHA/Y=]Scan  [DEL]Forget  [CLR]Back"
     d.text((6, 222), foot[:54], font=FONT_SM, fill=(255, 225, 125) if notice else (175, 198, 225))
 

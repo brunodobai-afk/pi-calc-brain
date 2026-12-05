@@ -141,6 +141,12 @@ DISPLAY_CFG_PATHS = (
     "/opt/pibrain/display_cfg.json",
     os.path.expanduser("~/.pibrain_display.json"),
 )
+PERF_CFG_PATHS = (
+    "/opt/pibrain/perf_cfg.json",
+    os.path.expanduser("~/.pibrain_perf.json"),
+)
+DLSS_MODES: Tuple[str, ...] = ("off", "quality", "balanced", "ultra")
+FRAMEGEN_MODES: Tuple[str, ...] = ("off", "auto", "always")
 
 PB_FLAG_SYNC = 0x01
 
@@ -419,6 +425,132 @@ def effective_res_mode(
         if not for_ui or link.override_everything:
             return link.global_res_override
     return app_default if app_default in RES_SPECS else RES_FULL
+
+
+def current_clock_str(with_seconds: bool = False) -> str:
+    return time.strftime("%H:%M:%S" if with_seconds else "%H:%M")
+
+
+def load_perf_config() -> Dict[str, str]:
+    cfg = {"dlss_mode": "off", "framegen_mode": "off"}
+    for path in PERF_CFG_PATHS:
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as fp:
+                data = json.load(fp)
+            if isinstance(data, dict):
+                dm = str(data.get("dlss_mode", "off")).lower()
+                fm = str(data.get("framegen_mode", "off")).lower()
+                if dm in DLSS_MODES:
+                    cfg["dlss_mode"] = dm
+                if fm in FRAMEGEN_MODES:
+                    cfg["framegen_mode"] = fm
+                return cfg
+        except Exception:
+            pass
+    return cfg
+
+
+def save_perf_config(dlss_mode: str, framegen_mode: str) -> None:
+    dm = dlss_mode if dlss_mode in DLSS_MODES else "off"
+    fm = framegen_mode if framegen_mode in FRAMEGEN_MODES else "off"
+    payload = {"dlss_mode": dm, "framegen_mode": fm}
+    for path in PERF_CFG_PATHS:
+        try:
+            parent = os.path.dirname(path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fp:
+                json.dump(payload, fp)
+            return
+        except OSError:
+            continue
+
+
+def apply_pib_dlss(
+    rgb: np.ndarray,
+    prev_rgb: Optional[np.ndarray],
+    mode: str = "quality",
+) -> np.ndarray:
+    """PiB-DLSS: Fast CAS edge sharpening + temporal anti-shimmer deadband in pure int16 NumPy."""
+    if mode not in ("quality", "balanced", "ultra") or rgb.shape[0] < 4 or rgb.shape[1] < 4:
+        return rgb
+    cur = rgb.astype(np.int16)
+    out = rgb.copy()
+    avg = (cur[:-2, 1:-1] + cur[2:, 1:-1] + cur[1:-1, :-2] + cur[1:-1, 2:]) >> 2
+    detail = cur[1:-1, 1:-1] - avg
+    if mode == "quality":
+        boost = detail >> 2
+        deadband = 4
+    elif mode == "balanced":
+        boost = (detail * 3) >> 3
+        deadband = 7
+    else:
+        boost = detail >> 1
+        deadband = 10
+    sharpened = np.clip(cur[1:-1, 1:-1] + boost, 0, 255).astype(np.uint8)
+    out[1:-1, 1:-1] = sharpened
+
+    if prev_rgb is not None and prev_rgb.shape == out.shape:
+        diff = np.abs(out.astype(np.int16) - prev_rgb.astype(np.int16))
+        stable = np.max(diff, axis=2) <= deadband
+        out[stable] = prev_rgb[stable]
+    return out
+
+
+def _shift_rgb(arr: np.ndarray, dx: int, dy: int) -> np.ndarray:
+    if dx == 0 and dy == 0:
+        return arr
+    h, w, _ = arr.shape
+    out = arr.copy()
+    sx0 = max(0, -dx)
+    sx1 = min(w, w - dx)
+    tx0 = max(0, dx)
+    tx1 = min(w, w + dx)
+    sy0 = max(0, -dy)
+    sy1 = min(h, h - dy)
+    ty0 = max(0, dy)
+    ty1 = min(h, h + dy)
+    if sx1 > sx0 and sy1 > sy0:
+        out[ty0:ty1, tx0:tx1] = arr[sy0:sy1, sx0:sx1]
+    return out
+
+
+def synthesize_midframe_rgb(
+    prev_rgb: np.ndarray,
+    curr_rgb: np.ndarray,
+    cut_thresh: float = 42.0,
+) -> Optional[np.ndarray]:
+    """PiB-FrameGen: Fast global-motion-compensated t=0.5 frame synthesis with scene-cut guard."""
+    if prev_rgb.shape != curr_rgb.shape or curr_rgb.shape[0] < 16 or curr_rgb.shape[1] < 16:
+        return None
+    p_sub = prev_rgb[::4, ::4].astype(np.int16)
+    c_sub = curr_rgb[::4, ::4].astype(np.int16)
+    mae0 = float(np.abs(c_sub - p_sub).mean())
+    if mae0 < 0.8 or mae0 > cut_thresh:
+        return None
+
+    # Fast 9-vector camera pan estimation on 1/4-res subgrid (step = 4px full-res)
+    best_dx, best_dy = 0, 0
+    best_err = mae0
+    sh, sw, _ = p_sub.shape
+    if sh > 6 and sw > 6:
+        c_core = c_sub[2:-2, 2:-2]
+        for dy_s in (-1, 0, 1):
+            for dx_s in (-2, -1, 0, 1, 2):
+                if dx_s == 0 and dy_s == 0:
+                    continue
+                p_win = p_sub[2 - dy_s : sh - 2 - dy_s, 2 - dx_s : sw - 2 - dx_s]
+                err = float(np.abs(c_core - p_win).mean())
+                if err < best_err * 0.90:
+                    best_err = err
+                    best_dx = dx_s * 4
+                    best_dy = dy_s * 4
+
+    p_half = _shift_rgb(prev_rgb, best_dx // 2, best_dy // 2).astype(np.uint16)
+    c_half = _shift_rgb(curr_rgb, -(best_dx // 2), -(best_dy // 2)).astype(np.uint16)
+    return ((p_half + c_half) >> 1).astype(np.uint8)
 
 
 _FONT_3X5: Dict[str, Tuple[str, ...]] = {
@@ -920,8 +1052,13 @@ class CalcLink:
         self._tx_batch_seq: int = 0
         self.frames_sent: int = 0
         self.bytes_sent_window: int = 0
+        self.usb_kbps: float = 0.0
+        self.peak_usb_kbps: float = 0.0
         self.last_frame_bytes: int = 0
         self.last_rtt_ms: float = 0.0
+        self.last_tx_ms: float = 0.0
+        self.gen_frames_sent: int = 0
+        self.dlss_frames: int = 0
         self.ack_timeouts: int = 0
         self.rx_retries: int = 0
         self.fps: float = 0.0
@@ -929,7 +1066,30 @@ class CalcLink:
         self._fps_frames: int = 0
         self.global_res_override: Optional[str] = None
         self.override_everything: bool = True
+        self.dlss_mode: str = "off"
+        self.framegen_mode: str = "off"
+        self._dlss_prev_rgb: Optional[np.ndarray] = None
+        self._dlss_prev_mode: Optional[str] = None
+        self._fg_prev_rgb: Optional[np.ndarray] = None
+        self._fg_prev_mode: Optional[str] = None
+        self._fg_prev_t: float = 0.0
         self.sync_display_config()
+        self.sync_perf_config()
+
+    def sync_perf_config(self) -> None:
+        cfg = load_perf_config()
+        self.dlss_mode = cfg["dlss_mode"]
+        self.framegen_mode = cfg["framegen_mode"]
+
+    def set_perf_config(
+        self, dlss_mode: str = "off", framegen_mode: str = "off", persist: bool = True
+    ) -> None:
+        self.dlss_mode = dlss_mode if dlss_mode in DLSS_MODES else "off"
+        self.framegen_mode = framegen_mode if framegen_mode in FRAMEGEN_MODES else "off"
+        self._dlss_prev_rgb = None
+        self._fg_prev_rgb = None
+        if persist:
+            save_perf_config(self.dlss_mode, self.framegen_mode)
 
     def sync_display_config(self) -> None:
         cfg = load_display_config()
@@ -1350,6 +1510,41 @@ class CalcLink:
             else:
                 raise ValueError(f"Expected RGB shape {(th, tw, 3)}, got {rgb.shape}")
 
+        if not for_ui:
+            if self.dlss_mode != "off":
+                prev_d = self._dlss_prev_rgb if self._dlss_prev_mode == target_mode else None
+                rgb = apply_pib_dlss(rgb, prev_d, self.dlss_mode)
+                self._dlss_prev_rgb = rgb.copy()
+                self._dlss_prev_mode = target_mode
+                self.dlss_frames += 1
+
+            now_fg = time.monotonic()
+            if (
+                self.framegen_mode != "off"
+                and not force_full
+                and self._fg_prev_rgb is not None
+                and self._fg_prev_mode == target_mode
+                and 0.015 <= (now_fg - self._fg_prev_t) <= 0.160
+                and (self.framegen_mode == "always" or self.last_tx_ms < 22.0)
+            ):
+                mid = synthesize_midframe_rgb(self._fg_prev_rgb, rgb)
+                if mid is not None:
+                    if not self._transmit_indexed(
+                        rgb_to_indexed(mid, dither=dither),
+                        res_mode=target_mode,
+                        force_full=False,
+                        wait_ack_s=wait_ack_s,
+                        prefix_packets=None,
+                        manage_fixed_palette=True,
+                        allow_global_override=False,
+                        for_ui=False,
+                    ):
+                        return False
+                    self.gen_frames_sent += 1
+            self._fg_prev_rgb = rgb.copy()
+            self._fg_prev_mode = target_mode
+            self._fg_prev_t = now_fg
+
         indexed = rgb_to_indexed(rgb, dither=dither)
         return self._transmit_indexed(
             indexed,
@@ -1384,6 +1579,43 @@ class CalcLink:
             session.invalidate()
             session.epoch = self.session_epoch
             force_full = True
+
+        if not for_ui and self.dlss_mode != "off":
+            prev_d = self._dlss_prev_rgb if self._dlss_prev_mode == target_mode else None
+            rgb = apply_pib_dlss(rgb, prev_d, self.dlss_mode)
+            self._dlss_prev_rgb = rgb.copy()
+            self._dlss_prev_mode = target_mode
+            self.dlss_frames += 1
+
+        if not for_ui and self.framegen_mode != "off" and not force_full:
+            now_fg = time.monotonic()
+            if (
+                self._fg_prev_rgb is not None
+                and self._fg_prev_mode == target_mode
+                and 0.015 <= (now_fg - self._fg_prev_t) <= 0.160
+                and (self.framegen_mode == "always" or self.last_tx_ms < 22.0)
+            ):
+                mid = synthesize_midframe_rgb(self._fg_prev_rgb, rgb)
+                if mid is not None:
+                    mid_idx, mid_pal = session.quantize(mid, dither=dither, force_fresh=False)
+                    if not self.send_prequantized(
+                        mid_idx,
+                        palette_rgb=mid_pal,
+                        res_mode=target_mode,
+                        force_full=(mid_pal is not None),
+                        wait_ack_s=wait_ack_s,
+                        manage_fixed_palette=False,
+                        allow_global_override=False,
+                        for_ui=False,
+                    ):
+                        return False
+                    if mid_pal is not None:
+                        session.palette_sent = True
+                    self.gen_frames_sent += 1
+            self._fg_prev_rgb = rgb.copy()
+            self._fg_prev_mode = target_mode
+            self._fg_prev_t = now_fg
+
         indexed, new_pal = session.quantize(rgb, dither=dither, force_fresh=force_full)
         ok = self.send_prequantized(
             indexed,
@@ -1511,6 +1743,7 @@ class CalcLink:
         if cur_batch:
             batches.append(cur_batch)
 
+        tx_t0 = time.monotonic()
         frame_bytes = 0
         all_acked = True
         try:
@@ -1543,6 +1776,7 @@ class CalcLink:
             self.disconnect()
             return False
 
+        self.last_tx_ms = (time.monotonic() - tx_t0) * 1000.0
         self.last_frame_bytes = frame_bytes
         if all_acked:
             self.prev_frame = indexed.copy()
@@ -1562,6 +1796,9 @@ class CalcLink:
         dt = now - self._fps_t0
         if dt >= 1.0:
             self.fps = self._fps_frames / dt
+            self.usb_kbps = self.bytes_sent_window / (1024.0 * dt)
+            if self.usb_kbps > self.peak_usb_kbps:
+                self.peak_usb_kbps = self.usb_kbps
             self._fps_frames = 0
             self._fps_t0 = now
             self.bytes_sent_window = 0

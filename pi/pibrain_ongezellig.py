@@ -18,6 +18,7 @@ from pibrain_protocol import (
     LCD_HEIGHT,
     LCD_WIDTH,
     RES_FULL,
+    current_clock_str,
     draw_tiny_text,
     effective_res_mode,
     res_dims,
@@ -149,17 +150,19 @@ def render_ongezellig_menu(
     img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (18, 16, 24))
     d = ImageDraw.Draw(img)
 
-    # Dedicated Studio Massa warm orange header
+    # Dedicated Studio Massa warm orange header + Live Clock
+    clk = current_clock_str()
     d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(62, 30, 16))
     d.line([0, 24, LCD_WIDTH - 1, 24], fill=(245, 145, 55), width=1)
     d.text((8, 5), "ONGEZELLIG", font=FONT_LG, fill=(255, 238, 210))
 
-    d.rectangle([122, 4, 212, 20], fill=(38, 56, 86))
-    d.text((127, 6), f"320x240 {target_fps}F", font=FONT_SM, fill=(175, 235, 255))
+    d.rectangle([114, 4, 198, 20], fill=(38, 56, 86))
+    d.text((119, 6), f"320x240 {target_fps}F", font=FONT_SM, fill=(175, 235, 255))
 
     badge_col = (28, 108, 66) if media_ok else (130, 72, 24)
-    d.rectangle([218, 4, 312, 20], fill=badge_col)
-    d.text((224, 6), "SD READY" if media_ok else "STREAM", font=FONT_SM, fill=(255, 255, 255))
+    d.rectangle([203, 4, 266, 20], fill=badge_col)
+    d.text((208, 6), "SD OK" if media_ok else "STREAM", font=FONT_SM, fill=(255, 255, 255))
+    d.text((274, 6), clk, font=FONT_MD, fill=(255, 238, 210))
 
     # Quick settings bar
     d.rectangle([8, 29, LCD_WIDTH - 9, 51], fill=(28, 24, 36), outline=(115, 72, 42))

@@ -39,13 +39,14 @@ from pibrain_protocol import (
     RES_FIVE,
     RES_FULL,
     RES_ORDER,
+    current_clock_str,
     draw_tiny_text,
     effective_res_mode,
     res_dims,
     res_short_tag,
     scale_array_to_res,
 )
-from pibrain_ui import FONT_LG, FONT_MD, FONT_SM, run_text_prompt
+from pibrain_ui import FONT_LG, FONT_MD, FONT_SM, ps4_backdrop, run_text_prompt
 
 YTDLP_ZIPAPP_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 FFMPEG_ARM64_STATIC_URL = "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz"
@@ -1059,22 +1060,24 @@ def _render_youtube_menu(
         draw_tiny_text(arr, 1, th - 6, ftr[:mc], (255, 230, 130) if status_msg else (180, 198, 225))
         return arr
 
-    img = Image.new("RGB", (LCD_WIDTH, LCD_HEIGHT), (12, 16, 26))
+    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
 
-    # Header bar
-    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(42, 16, 26))
+    # PS4 Video Header bar + Live Clock
+    clk = current_clock_str()
+    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(7, 22, 58))
     d.line([0, 24, LCD_WIDTH - 1, 24], fill=(235, 65, 85), width=1)
-    d.text((8, 5), "PI-BRAIN VIDEO", font=FONT_LG, fill=(255, 245, 245))
+    d.text((8, 5), "PS4 VIDEO", font=FONT_LG, fill=(255, 245, 245))
 
     src_badge = f"SRC:{source_mode}"
-    d.rectangle([150, 4, 232, 20], fill=(35, 58, 95))
-    d.text((155, 6), src_badge[:11], font=FONT_SM, fill=(180, 230, 255))
+    d.rectangle([126, 4, 202, 20], fill=(24, 60, 120))
+    d.text((131, 6), src_badge[:11], font=FONT_SM, fill=(185, 230, 255))
 
     mode_tag = ("ABC" if shifted else "abc") if typing else ("READY" if tools_ok else "SETUP")
     badge_col = (25, 115, 75) if typing else ((28, 105, 65) if tools_ok else (130, 80, 25))
-    d.rectangle([238, 4, 312, 20], fill=badge_col)
-    d.text((246, 6), mode_tag, font=FONT_SM, fill=(255, 255, 255))
+    d.rectangle([208, 4, 266, 20], fill=badge_col)
+    d.text((215, 6), mode_tag, font=FONT_SM, fill=(255, 255, 255))
+    d.text((274, 6), clk, font=FONT_MD, fill=(225, 242, 255))
 
     # Search Bar
     box_outline = (90, 240, 175) if typing else (70, 90, 130)

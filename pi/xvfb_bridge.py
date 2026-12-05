@@ -89,7 +89,7 @@ _ESSENTIAL_KEY_PAIRS: List[Tuple[str, str]] = [
     ("F1", "F1"), ("F2", "F2"),
 ]
 
-_MODES = ("GAME", "ABC", "MOUSE")
+_MODES = ("GAME", "ABC", "123", "MOUSE")
 _RES_CYCLE = tuple(reversed(RES_ORDER))
 
 
@@ -349,6 +349,7 @@ class XTestInputBridge:
             self._release_all_held()
             self._repeat_key = None
             self.mode_idx = (self.mode_idx + 1) % len(_MODES)
+            self.num_mode = self.mode == "123"
 
         if self.mode == "MOUSE":
             step = 6 if kp.is_down("VARS") else 3
@@ -417,12 +418,13 @@ class XTestInputBridge:
             self._sync_held_keysyms(held)
             return
 
-        if self.mode == "ABC":
+        if self.mode in ("ABC", "123"):
             shifted = kp.is_down("2ND")
-            if kp.debounced_press("ALPHA", 0.14, now):
-                self.num_mode = not self.num_mode
+            if kp.debounced_press("ALPHA", 0.12, now):
+                self.mode_idx = _MODES.index("123" if self.mode == "ABC" else "ABC")
+                self.num_mode = self.mode == "123"
                 self._repeat_key = None
-            cmap = TI_NUM_CHAR_MAP if self.num_mode else TI_ALPHA_CHAR_MAP
+            cmap = TI_NUM_CHAR_MAP if (self.mode == "123" or self.num_mode) else TI_ALPHA_CHAR_MAP
 
             if kp.debounced_press("CLEAR", 0.12, now):
                 if self.app_profile == "terminal":
@@ -986,15 +988,16 @@ def _overlay_mode_badge(
     rgb: np.ndarray, mode: str, shifted: bool, res_mode: str, num_mode: bool = False
 ) -> None:
     h, w, _ = rgb.shape
+    is_num = mode == "123" or (mode == "ABC" and num_mode)
     if w < 120:
-        if mode == "ABC":
-            mchar = "1" if num_mode else ("A" if shifted else "a")
+        if mode in ("ABC", "123"):
+            mchar = "1" if is_num else ("A" if shifted else "a")
         else:
             mchar = "M" if mode == "MOUSE" else "G"
         label = mchar + res_short_tag(res_mode)
     else:
-        if mode == "ABC":
-            label = ("123" if num_mode else ("ABC" if shifted else "abc"))
+        if mode in ("ABC", "123"):
+            label = "123" if is_num else ("ABC" if shifted else "abc")
         else:
             label = mode
         if res_mode != RES_FULL:
@@ -1005,7 +1008,7 @@ def _overlay_mode_badge(
     y0 = h - box_h - 2
     if x0 < 0 or y0 < 0:
         return
-    bg = (25, 115, 75) if mode == "ABC" else ((45, 95, 165) if mode == "MOUSE" else (35, 42, 62))
+    bg = (38, 96, 155) if is_num else ((25, 115, 75) if mode == "ABC" else ((45, 95, 165) if mode == "MOUSE" else (35, 42, 62)))
     rgb[y0 : y0 + box_h, x0 : x0 + box_w] = bg
     cx = x0 + 2
     cy = y0 + 2
@@ -1336,7 +1339,7 @@ def _run_display_session(
                     reader.set_target_window(win_id)
                 next_win_check += 1.0 if elapsed < 8.0 else 3.0
 
-            if input_bridge.mode != "ABC":
+            if input_bridge.mode not in ("ABC", "123"):
                 if link.keypad.just_pressed("STAT"):
                     cur_res = res_choices[(res_choices.index(cur_res) + 1) % len(res_choices)]
                     with state_lock:
