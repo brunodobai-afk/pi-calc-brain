@@ -91,6 +91,11 @@ fi
 
 sudo cp -f "${SRC_DIR}/pibrain-update.sh" /usr/local/bin/pibrain-update.sh
 sudo chmod +x /usr/local/bin/pibrain-update.sh
+if [[ -f "${INSTALL_DIR}/pibrain_admin_helper.py" ]]; then
+  sudo mkdir -p /usr/local/sbin
+  sudo cp -f "${INSTALL_DIR}/pibrain_admin_helper.py" /usr/local/sbin/pibrain-admin-helper
+  sudo chmod +x /usr/local/sbin/pibrain-admin-helper
+fi
 
 sed \
   -e "s|__USER__|${TARGET_USER}|g" \

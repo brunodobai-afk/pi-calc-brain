@@ -91,7 +91,12 @@ if [[ -f "${SRC_DIR}/pibrain-update.sh" ]] && ! cmp -s "${SRC_DIR}/pibrain-updat
   cp -f "${SRC_DIR}/pibrain-update.sh" /usr/local/bin/pibrain-update.sh 2>/dev/null || true
   chmod +x /usr/local/bin/pibrain-update.sh 2>/dev/null || true
 fi
-usermod -aG dialout,input,audio,video,render,tty "${TARGET_USER}" >/dev/null 2>&1 || true
+if [[ -f "${INSTALL_DIR}/pibrain_admin_helper.py" ]] && ! cmp -s "${INSTALL_DIR}/pibrain_admin_helper.py" /usr/local/sbin/pibrain-admin-helper 2>/dev/null; then
+  mkdir -p /usr/local/sbin
+  cp -f "${INSTALL_DIR}/pibrain_admin_helper.py" /usr/local/sbin/pibrain-admin-helper 2>/dev/null || true
+  chmod +x /usr/local/sbin/pibrain-admin-helper 2>/dev/null || true
+fi
+usermod -aG dialout,input,audio,video,render,tty,netdev "${TARGET_USER}" >/dev/null 2>&1 || true
 mkdir -p /etc/X11
 printf 'allowed_users=anybody\nneeds_root_rights=yes\n' > /etc/X11/Xwrapper.config 2>/dev/null || true
 if [[ -f /boot/firmware/cmdline.txt ]]; then

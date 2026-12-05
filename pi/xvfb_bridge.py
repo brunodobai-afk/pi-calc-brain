@@ -37,6 +37,7 @@ from pibrain_protocol import (
     RES_SPECS,
     RES_THREE,
     TI_ALPHA_CHAR_MAP,
+    TI_NUM_CHAR_MAP,
     effective_res_mode,
     res_dims,
     res_short_tag,
@@ -107,6 +108,7 @@ class XTestInputBridge:
         self.fb_height = fb_height
         self.app_profile = app_profile
         self.mode_idx = 0
+        self.num_mode = False
         self.cursor_x = fb_width // 2
         self.cursor_y = fb_height // 2
         self.cursor_moved = False
@@ -417,6 +419,10 @@ class XTestInputBridge:
 
         if self.mode == "ABC":
             shifted = kp.is_down("2ND")
+            if kp.debounced_press("ALPHA", 0.14, now):
+                self.num_mode = not self.num_mode
+                self._repeat_key = None
+            cmap = TI_NUM_CHAR_MAP if self.num_mode else TI_ALPHA_CHAR_MAP
 
             if kp.debounced_press("CLEAR", 0.12, now):
                 if self.app_profile == "terminal":
@@ -448,7 +454,7 @@ class XTestInputBridge:
                     self._repeat_key = f"K:{ksym_name}"
                     self._repeat_next_t = now + 0.35
 
-            for ti_name, (low_ch, hi_ch) in TI_ALPHA_CHAR_MAP.items():
+            for ti_name, (low_ch, hi_ch) in cmap.items():
                 if kp.debounced_press(ti_name, 0.075, now):
                     ch = hi_ch if shifted else low_ch
                     self._tap_char(ch)
@@ -465,9 +471,9 @@ class XTestInputBridge:
                         self._tap_keysym(val)
                         self._repeat_next_t = now + 0.08
                 elif tag == "C":
-                    still_held = kp.is_down(val)
+                    still_held = kp.is_down(val) and (val in cmap)
                     if still_held and now >= self._repeat_next_t:
-                        low_ch, hi_ch = TI_ALPHA_CHAR_MAP[val]
+                        low_ch, hi_ch = cmap[val]
                         self._tap_char(hi_ch if shifted else low_ch)
                         self._repeat_next_t = now + 0.08
                 if not still_held:
@@ -976,13 +982,21 @@ _TINY_GLYPHS: Dict[str, Tuple[str, ...]] = {
 }
 
 
-def _overlay_mode_badge(rgb: np.ndarray, mode: str, shifted: bool, res_mode: str) -> None:
+def _overlay_mode_badge(
+    rgb: np.ndarray, mode: str, shifted: bool, res_mode: str, num_mode: bool = False
+) -> None:
     h, w, _ = rgb.shape
     if w < 120:
-        mchar = ("A" if shifted else "a") if mode == "ABC" else ("M" if mode == "MOUSE" else "G")
+        if mode == "ABC":
+            mchar = "1" if num_mode else ("A" if shifted else "a")
+        else:
+            mchar = "M" if mode == "MOUSE" else "G"
         label = mchar + res_short_tag(res_mode)
     else:
-        label = ("ABC" if shifted else "abc") if mode == "ABC" else mode
+        if mode == "ABC":
+            label = ("123" if num_mode else ("ABC" if shifted else "abc"))
+        else:
+            label = mode
         if res_mode != RES_FULL:
             label = label + res_short_tag(res_mode)
     box_w = len(label) * 5 + 4
@@ -1024,6 +1038,7 @@ def _capture_worker(
             overlay_sig = state_dict["overlay_sig"]
             mode = state_dict["mode"]
             shifted = state_dict["shifted"]
+            num_mode = bool(state_dict.get("num_mode", False))
             cx = state_dict["cx"]
             cy = state_dict["cy"]
             fb_w = state_dict["fb_w"]
@@ -1038,7 +1053,7 @@ def _capture_worker(
                 sx = (cx * out_w) // fb_w
                 sy = (cy * out_h) // fb_h
                 _overlay_cursor(frame, sx, sy)
-            _overlay_mode_badge(frame, mode, shifted, res_mode)
+            _overlay_mode_badge(frame, mode, shifted, res_mode, num_mode=num_mode)
             new_pal = None
             if pal_session is not None:
                 indexed, new_pal = pal_session.quantize(frame, dither=use_dither, force_fresh=force)
@@ -1339,12 +1354,14 @@ def _run_display_session(
                 input_bridge.cursor_y if input_bridge.mode == "MOUSE" else -1,
                 input_bridge.mode,
                 link.keypad.is_down("2ND"),
+                input_bridge.num_mode,
                 cur_res,
             )
             with state_lock:
                 shared["overlay_sig"] = overlay_sig
                 shared["mode"] = input_bridge.mode
                 shared["shifted"] = link.keypad.is_down("2ND")
+                shared["num_mode"] = input_bridge.num_mode
                 shared["cx"] = input_bridge.cursor_x
                 shared["cy"] = input_bridge.cursor_y
                 if overlay_sig != shared["last_pushed_sig"]:

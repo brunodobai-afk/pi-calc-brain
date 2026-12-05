@@ -193,6 +193,22 @@ def scan_games(user_games_dir: str) -> List[GameEntry]:
     )
     entries.append(
         GameEntry(
+            title="App Store (Ubuntu)",
+            kind="appstore",
+            path="",
+            subtitle="Install Games & Apps (APT)",
+        )
+    )
+    entries.append(
+        GameEntry(
+            title="Wi-Fi Settings",
+            kind="wifi_cfg",
+            path="",
+            subtitle="Scan, Connect & 123 Keys",
+        )
+    )
+    entries.append(
+        GameEntry(
             title="YouTube & Video (Pi)",
             kind="youtube",
             path="",
@@ -582,6 +598,52 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
 
     if entry.kind == "display_cfg":
         run_display_settings_menu(link)
+        link.prev_frame = None
+        return
+
+    if entry.kind == "appstore":
+        try:
+            from pibrain_store import StoreApp, run_app_store
+
+            def _launch_from_store(app: StoreApp) -> None:
+                if app.script_name:
+                    spath = os.path.join(user_games_dir, app.script_name)
+                    if os.path.isfile(spath):
+                        launch_entry(
+                            link,
+                            GameEntry(title=app.name, kind="xvfb_sh", path=spath, subtitle="Store App"),
+                            user_games_dir,
+                            ip_addr,
+                        )
+                        return
+                if app.builtin_kind:
+                    launch_entry(
+                        link,
+                        GameEntry(title=app.name, kind=app.builtin_kind, path="", subtitle="Store App"),
+                        user_games_dir,
+                        ip_addr,
+                    )
+                    return
+                if app.detect_bin and shutil.which(app.detect_bin) and os.name != "nt":
+                    from xvfb_bridge import run_in_xvfb
+
+                    run_in_xvfb(link, [app.detect_bin], with_openbox=True, dither=False)
+
+            link.prev_frame = None
+            run_app_store(link, user_games_dir, on_launch_app=_launch_from_store)
+        except Exception as exc:
+            show_message_screen(link, "App Store Error", [str(exc), "", "Press [CLEAR] to go back."])
+        link.prev_frame = None
+        return
+
+    if entry.kind == "wifi_cfg":
+        try:
+            from pibrain_wifi import run_wifi_app
+
+            link.prev_frame = None
+            run_wifi_app(link)
+        except Exception as exc:
+            show_message_screen(link, "Wi-Fi Error", [str(exc), "", "Press [CLEAR] to go back."])
         link.prev_frame = None
         return
 

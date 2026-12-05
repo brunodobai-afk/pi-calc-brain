@@ -237,6 +237,52 @@ TI_ALPHA_CHAR_MAP: Dict[str, Tuple[str, str]] = {
     "STAT": ("@", "#"),
 }
 
+# Physical numeric & Wi-Fi symbol layout when [ALPHA] is in [123] mode -> (normal, 2nd_shift)
+TI_NUM_CHAR_MAP: Dict[str, Tuple[str, str]] = {
+    "0": ("0", ")"),
+    "1": ("1", "!"),
+    "2": ("2", "@"),
+    "3": ("3", "#"),
+    "4": ("4", "$"),
+    "5": ("5", "%"),
+    "6": ("6", "^"),
+    "7": ("7", "&"),
+    "8": ("8", "*"),
+    "9": ("9", "("),
+    "DOT": (".", ","),
+    "NEG": ("-", "_"),
+    "ADD": ("+", "="),
+    "SUB": ("-", "_"),
+    "MUL": ("*", "&"),
+    "DIV": ("/", "\\"),
+    "POW": ("^", "~"),
+    "LPAREN": ("(", "["),
+    "RPAREN": (")", "]"),
+    "COMMA": (",", ";"),
+    "XT0N": ("_", ":"),
+    "STAT": ("@", "#"),
+    "MATH": ("!", "?"),
+    "APPS": ("#", "$"),
+    "PRGM": ("$", "%"),
+    "SIN": ("%", "^"),
+    "COS": ("&", "'"),
+    "TAN": ("?", '"'),
+    "LOG": ("=", "+"),
+    "LN": (":", ";"),
+    "SQ": ("~", "|"),
+    "RECIP": ("/", "\\"),
+    "STO": (" ", " "),
+}
+
+TI_SYM_CHOICES: Tuple[str, ...] = (
+    "!", "@", "#", "$", "%", "^", "&", "*",
+    "(", ")", "-", "_", "=", "+", "[", "]",
+    "{", "}", "/", "\\", "|", ";", ":", "'",
+    '"', ",", ".", "<", ">", "?", "~", " ",
+)
+
+TEXT_INPUT_MODES: Tuple[str, ...] = ("abc", "ABC", "123", "SYM")
+
 
 def _build_perceptual_palette_and_lut() -> Tuple[List[Tuple[int, int, int]], np.ndarray]:
     pal: List[Tuple[int, int, int]] = []
@@ -430,6 +476,19 @@ _FONT_3X5: Dict[str, Tuple[str, ...]] = {
     "%": ("101", "001", "010", "100", "101"),
     "_": ("000", "000", "000", "000", "111"),
     "?": ("110", "001", "010", "000", "010"),
+    "@": ("010", "101", "111", "100", "011"),
+    "#": ("101", "111", "101", "111", "101"),
+    "$": ("011", "110", "010", "011", "110"),
+    "^": ("010", "101", "000", "000", "000"),
+    "&": ("010", "101", "010", "101", "011"),
+    "'": ("010", "010", "000", "000", "000"),
+    '"': ("101", "101", "000", "000", "000"),
+    ";": ("000", "010", "000", "010", "100"),
+    "~": ("000", "011", "110", "000", "000"),
+    "{": ("011", "010", "100", "010", "011"),
+    "}": ("110", "010", "001", "010", "110"),
+    "|": ("010", "010", "010", "010", "010"),
+    "\\": ("100", "100", "010", "001", "001"),
     " ": ("000", "000", "000", "000", "000"),
 }
 
@@ -510,6 +569,137 @@ class TIKeypadState:
             if self.raw[grp] & (1 << bit):
                 active.add(name)
         return active
+
+
+class PiTextInput:
+    """Reusable multi-mode TI-83 CE keypad editor supporting abc / ABC / 123 / SYM picker."""
+
+    def __init__(
+        self,
+        initial: str = "",
+        mode: str = "abc",
+        max_len: int = 64,
+        masked: bool = False,
+    ) -> None:
+        self.text: str = initial[:max_len]
+        self.mode: str = mode if mode in TEXT_INPUT_MODES else "abc"
+        self.max_len: int = max_len
+        self.masked: bool = masked
+        self.sym_idx: int = 0
+        self._repeat_key: Optional[str] = None
+        self._repeat_next_t: float = 0.0
+
+    def reset(self, text: str = "", mode: Optional[str] = None) -> None:
+        self.text = text[: self.max_len]
+        if mode in TEXT_INPUT_MODES:
+            self.mode = mode
+        self._repeat_key = None
+
+    def active_label(self, kp: Optional[TIKeypadState] = None) -> str:
+        shifted = bool(kp and kp.is_down("2ND"))
+        if self.mode == "abc":
+            return "ABC" if shifted else "abc"
+        if self.mode == "ABC":
+            return "abc" if shifted else "ABC"
+        if self.mode == "123":
+            return "123+" if shifted else "123"
+        return "SYM"
+
+    def rendered_text(self) -> str:
+        return ("*" * len(self.text)) if self.masked else self.text
+
+    def _current_map(self) -> Dict[str, Tuple[str, str]]:
+        return TI_NUM_CHAR_MAP if self.mode == "123" else TI_ALPHA_CHAR_MAP
+
+    def _char_for_key(self, ti_name: str, shifted: bool) -> str:
+        low_ch, hi_ch = self._current_map()[ti_name]
+        if self.mode == "ABC":
+            return low_ch if shifted else hi_ch
+        return hi_ch if shifted else low_ch
+
+    def handle_keys(self, kp: TIKeypadState, now: Optional[float] = None) -> str:
+        """Process keypad state; returns '', 'changed', 'submit', or 'cancel'."""
+        t = time.monotonic() if now is None else now
+        if kp.debounced_press("CLEAR", 0.12, t):
+            self._repeat_key = None
+            return "cancel"
+
+        if kp.debounced_press("ALPHA", 0.085, t):
+            idx = TEXT_INPUT_MODES.index(self.mode)
+            self.mode = TEXT_INPUT_MODES[(idx + 1) % len(TEXT_INPUT_MODES)]
+            self._repeat_key = None
+            return "changed"
+
+        if self.mode == "SYM":
+            cols = 8
+            n_syms = len(TI_SYM_CHOICES)
+            if kp.debounced_press("LEFT", 0.08, t):
+                self.sym_idx = (self.sym_idx - 1) % n_syms
+                return "changed"
+            if kp.debounced_press("RIGHT", 0.08, t):
+                self.sym_idx = (self.sym_idx + 1) % n_syms
+                return "changed"
+            if kp.debounced_press("UP", 0.08, t):
+                self.sym_idx = (self.sym_idx - cols) % n_syms
+                return "changed"
+            if kp.debounced_press("DOWN", 0.08, t):
+                self.sym_idx = (self.sym_idx + cols) % n_syms
+                return "changed"
+            if kp.debounced_press("YEQ", 0.15, t):
+                self._repeat_key = None
+                return "submit"
+            if kp.debounced_press("ENTER", 0.12, t) or kp.debounced_press("2ND", 0.12, t):
+                if len(self.text) < self.max_len:
+                    self.text += TI_SYM_CHOICES[self.sym_idx]
+                    return "changed"
+                return ""
+            if kp.debounced_press("DEL", 0.075, t):
+                self.text = self.text[:-1]
+                self._repeat_key = "DEL"
+                self._repeat_next_t = t + 0.35
+                return "changed"
+            if self._repeat_key == "DEL":
+                if not kp.is_down("DEL"):
+                    self._repeat_key = None
+                elif t >= self._repeat_next_t:
+                    self.text = self.text[:-1]
+                    self._repeat_next_t = t + 0.08
+                    return "changed"
+            return ""
+
+        if kp.debounced_press("ENTER", 0.14, t):
+            self._repeat_key = None
+            return "submit"
+
+        changed = False
+        shifted = kp.is_down("2ND")
+        if kp.debounced_press("DEL", 0.075, t):
+            self.text = self.text[:-1]
+            self._repeat_key = "DEL"
+            self._repeat_next_t = t + 0.35
+            changed = True
+        else:
+            cmap = self._current_map()
+            for ti_name in cmap:
+                if kp.debounced_press(ti_name, 0.075, t):
+                    if len(self.text) < self.max_len:
+                        self.text += self._char_for_key(ti_name, shifted)
+                        changed = True
+                    self._repeat_key = ti_name
+                    self._repeat_next_t = t + 0.35
+
+            if self._repeat_key:
+                if not kp.is_down(self._repeat_key):
+                    self._repeat_key = None
+                elif t >= self._repeat_next_t:
+                    if self._repeat_key == "DEL":
+                        self.text = self.text[:-1]
+                        changed = True
+                    elif self._repeat_key in cmap and len(self.text) < self.max_len:
+                        self.text += self._char_for_key(self._repeat_key, shifted)
+                        changed = True
+                    self._repeat_next_t = t + 0.08
+        return "changed" if changed else ""
 
 
 def rgb_to_indexed(rgb: np.ndarray, dither: bool = False) -> np.ndarray:

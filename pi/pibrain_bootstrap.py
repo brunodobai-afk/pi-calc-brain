@@ -10,11 +10,16 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import urllib.request
+
+ADMIN_HELPER_DST = "/usr/local/sbin/pibrain-admin-helper"
+_USER_RE = re.compile(r"^[a-z_][a-z0-9_\-]{0,31}$")
 
 STAMP_PATH = "/opt/pibrain/.tools_v32"
 WIFI_STAMP_PATH = "/opt/pibrain/.wifi_v33"
@@ -227,23 +232,95 @@ def _run_quiet(cmd: list[str], timeout: float = 3.0) -> int:
         return -1
 
 
-def _sync_root_helpers() -> bool:
-    src_upd = "/boot/firmware/pibrain/pibrain-update.sh"
-    dst_upd = "/usr/local/bin/pibrain-update.sh"
-    if os.path.isfile(src_upd):
+def _copy_if_changed(src: str, dst: str, mode: int = 0o755) -> bool:
+    """Copies binary file if missing or different; returns True if updated."""
+    if not os.path.isfile(src):
+        return False
+    try:
+        with open(src, "rb") as sf:
+            raw = sf.read()
+        if os.path.isfile(dst):
+            with open(dst, "rb") as df:
+                if df.read() == raw:
+                    return False
+        parent = os.path.dirname(dst)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(dst, "wb") as df:
+            df.write(raw)
+        os.chmod(dst, mode)
+        return True
+    except OSError:
+        return False
+
+
+def _ensure_admin_privileges(
+    user: str,
+    sudoers_dir: str = "/etc/sudoers.d",
+    polkit_dir: str = "/etc/polkit-1/rules.d",
+    helper_dst: str = ADMIN_HELPER_DST,
+) -> bool:
+    """Grants non-root Pi-Brain user safe passwordless access to NetworkManager & pibrain-admin-helper."""
+    if not _USER_RE.fullmatch(user):
+        return False
+
+    changed = False
+    if os.path.isdir(polkit_dir) or polkit_dir != "/etc/polkit-1/rules.d":
+        polkit_rule = (
+            'polkit.addRule(function(action, subject) {\n'
+            f'  if ((subject.user == "{user}" || subject.isInGroup("netdev")) &&\n'
+            '      action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {\n'
+            '    return polkit.Result.YES;\n'
+            '  }\n'
+            '});\n'
+        )
+        changed |= _write_if_changed(
+            os.path.join(polkit_dir, "49-pibrain-networkmanager.rules"),
+            polkit_rule,
+            0o644,
+        )
+
+    if os.path.isdir(sudoers_dir):
+        sudo_path = os.path.join(sudoers_dir, "090-pibrain-admin")
+        sudo_line = f"{user} ALL=(root) NOPASSWD: {helper_dst}\n"
         try:
-            with open(src_upd, "rb") as sf:
-                raw = sf.read()
             cur = b""
-            if os.path.isfile(dst_upd):
-                with open(dst_upd, "rb") as df:
-                    cur = df.read()
-            if raw != cur:
-                with open(dst_upd, "wb") as df:
-                    df.write(raw)
-                os.chmod(dst_upd, 0o755)
+            if os.path.isfile(sudo_path):
+                with open(sudo_path, "rb") as fp:
+                    cur = fp.read()
+            if cur != sudo_line.encode("utf-8"):
+                fd, tmp_path = tempfile.mkstemp(prefix="pibrain_sudo_", dir=sudoers_dir)
+                try:
+                    os.write(fd, sudo_line.encode("utf-8"))
+                    os.close(fd)
+                    os.chmod(tmp_path, 0o440)
+                    visudo = shutil.which("visudo") or "/usr/sbin/visudo"
+                    ok_syntax = True
+                    if os.path.exists(visudo):
+                        ok_syntax = _run_quiet([visudo, "-c", "-f", tmp_path], timeout=3.0) == 0
+                    if ok_syntax:
+                        os.replace(tmp_path, sudo_path)
+                        changed = True
+                    else:
+                        os.unlink(tmp_path)
+                except Exception:
+                    try:
+                        os.close(fd)
+                    except Exception:
+                        pass
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
         except OSError:
             pass
+    return changed
+
+
+def _sync_root_helpers() -> bool:
+    _copy_if_changed("/boot/firmware/pibrain/pibrain-update.sh", "/usr/local/bin/pibrain-update.sh", 0o755)
+    src_helper = "/opt/pibrain/pibrain_admin_helper.py"
+    if not os.path.isfile(src_helper):
+        src_helper = "/boot/firmware/pibrain/pibrain_admin_helper.py"
+    _copy_if_changed(src_helper, ADMIN_HELPER_DST, 0o755)
 
     changed = False
     changed |= _write_if_changed("/etc/modprobe.d/pibrain-brcmfmac.conf", BRCMFMAC_MODPROBE_CONF, 0o644)
@@ -311,10 +388,11 @@ def apply_wifi_fix() -> None:
 
 def enqueue(user: str) -> None:
     """Fast root pre-start check (<50ms): ensure perms and spawn background setup if needed."""
-    _run_quiet(["usermod", "-aG", "dialout,input,audio,video,render,tty", user], timeout=2.0)
+    _run_quiet(["usermod", "-aG", "dialout,input,audio,video,render,tty,netdev", user], timeout=2.0)
     if os.path.isdir("/etc/X11") and not _xwrapper_ok():
         _ensure_xwrapper()
     wifi_changed = _sync_root_helpers()
+    _ensure_admin_privileges(user)
 
     if (wifi_changed or not os.path.exists(WIFI_STAMP_PATH)) and shutil.which("systemd-run"):
         _run_quiet(

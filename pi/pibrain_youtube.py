@@ -39,13 +39,13 @@ from pibrain_protocol import (
     RES_FIVE,
     RES_FULL,
     RES_ORDER,
-    TI_ALPHA_CHAR_MAP,
     draw_tiny_text,
     effective_res_mode,
     res_dims,
     res_short_tag,
     scale_array_to_res,
 )
+from pibrain_ui import FONT_LG, FONT_MD, FONT_SM, run_text_prompt
 
 YTDLP_ZIPAPP_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
 FFMPEG_ARM64_STATIC_URL = "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz"
@@ -68,29 +68,6 @@ QUICK_PICKS: List[Tuple[str, str, str]] = [
     ("Retro 80s Arcade (Archive)", "arcade classic", "ARCHIVE"),
     ("Funny Cats (YouTube)", "funny cats short", "YT"),
 ]
-
-
-def _load_fonts() -> Tuple[ImageFont.ImageFont, ImageFont.ImageFont, ImageFont.ImageFont]:
-    for path in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        "C:/Windows/Fonts/consola.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-    ):
-        if os.path.exists(path):
-            try:
-                return (
-                    ImageFont.truetype(path, 13),
-                    ImageFont.truetype(path, 11),
-                    ImageFont.truetype(path, 9),
-                )
-            except Exception:
-                pass
-    d = ImageFont.load_default()
-    return d, d, d
-
-
-FONT_LG, FONT_MD, FONT_SM = _load_fonts()
 
 
 @dataclass
@@ -1166,11 +1143,8 @@ def run_youtube_app(link: CalcLink) -> None:
     selected = 0
     scroll = 0
     query = ""
-    typing = False
     src_idx = 0
     status_msg = ""
-    repeat_key: Optional[str] = None
-    repeat_next_t = 0.0
     dirty = True
     force_next = True
 
@@ -1199,7 +1173,7 @@ def run_youtube_app(link: CalcLink) -> None:
         if dirty:
             ui_res = effective_res_mode(link, RES_FULL, for_ui=True)
             frame = _render_youtube_menu(
-                query, typing, shifted, items, selected, scroll, status_msg, SOURCE_MODES[src_idx], tools_ok,
+                query, False, shifted, items, selected, scroll, status_msg, SOURCE_MODES[src_idx], tools_ok,
                 res_mode=ui_res,
             )
             if not link.send_frame_rgb(frame, res_mode=ui_res, force_full=force_next, for_ui=True):
@@ -1211,80 +1185,54 @@ def run_youtube_app(link: CalcLink) -> None:
                 break
 
         kp = link.keypad
-        if typing:
-            if kp.debounced_press("CLEAR", 0.12, now):
-                typing = False
-                repeat_key = None
-                dirty = True
-            elif kp.debounced_press("ENTER", 0.15, now):
-                typing = False
-                repeat_key = None
-                if query.strip():
-                    perform_search(query.strip())
-                else:
-                    dirty = True
-            elif kp.debounced_press("DEL", 0.075, now):
-                query = query[:-1]
-                repeat_key = "DEL"
-                repeat_next_t = now + 0.35
-                dirty = True
-            else:
-                for ti_name, (low_ch, hi_ch) in TI_ALPHA_CHAR_MAP.items():
-                    if kp.debounced_press(ti_name, 0.075, now):
-                        query = (query + (hi_ch if shifted else low_ch))[:48]
-                        repeat_key = ti_name
-                        repeat_next_t = now + 0.35
-                        dirty = True
-
-                if repeat_key:
-                    if not kp.is_down(repeat_key):
-                        repeat_key = None
-                    elif now >= repeat_next_t:
-                        if repeat_key == "DEL":
-                            query = query[:-1]
-                        elif repeat_key in TI_ALPHA_CHAR_MAP:
-                            low_ch, hi_ch = TI_ALPHA_CHAR_MAP[repeat_key]
-                            query = (query + (hi_ch if shifted else low_ch))[:48]
-                        repeat_next_t = now + 0.08
-                        dirty = True
-        else:
-            if kp.debounced_press("CLEAR", 0.12, now):
-                if in_search_results:
-                    items = _preset_items()
-                    in_search_results = False
-                    selected = 0
-                    scroll = 0
-                    status_msg = ""
-                    dirty = True
-                else:
-                    kp.consume_edges()
-                    break
-            elif kp.debounced_press("MODE", 0.15, now):
-                src_idx = (src_idx + 1) % len(SOURCE_MODES)
-                status_msg = f"Source: {SOURCE_MODES[src_idx]}"
-                dirty = True
-            elif kp.debounced_press("YEQ", 0.12, now) or kp.debounced_press("ALPHA", 0.12, now):
-                typing = True
+        if kp.debounced_press("CLEAR", 0.12, now):
+            if in_search_results:
+                items = _preset_items()
+                in_search_results = False
+                selected = 0
+                scroll = 0
                 status_msg = ""
                 dirty = True
-            elif kp.debounced_press("DOWN", 0.08, now):
-                selected = (selected + 1) % len(items)
+            else:
+                kp.consume_edges()
+                break
+        elif kp.debounced_press("MODE", 0.15, now):
+            src_idx = (src_idx + 1) % len(SOURCE_MODES)
+            status_msg = f"Source: {SOURCE_MODES[src_idx]}"
+            dirty = True
+        elif kp.debounced_press("YEQ", 0.12, now) or kp.debounced_press("ALPHA", 0.12, now):
+            entered = run_text_prompt(
+                link,
+                "SEARCH VIDEO",
+                f"Source: {SOURCE_MODES[src_idx]} (press [ALPHA] for 123/SYM)",
+                initial=query,
+                max_len=48,
+                accent=(235, 65, 85),
+            )
+            if entered is not None:
+                query = entered
+                if query.strip():
+                    perform_search(query.strip())
+            dirty = True
+            force_next = True
+        elif kp.debounced_press("DOWN", 0.08, now):
+            selected = (selected + 1) % len(items)
+            dirty = True
+        elif kp.debounced_press("UP", 0.08, now):
+            selected = (selected - 1) % len(items)
+            dirty = True
+        elif kp.debounced_press("ENTER", 0.15, now) or kp.debounced_press("2ND", 0.15, now):
+            chosen = items[selected]
+            if chosen.search_query:
+                query = chosen.search_query
+                perform_search(chosen.search_query, src_override=chosen.provider)
+            else:
+                kp.consume_edges()
+                ffmpeg_bin = ensure_ffmpeg_for_playback(link)
+                if ffmpeg_bin:
+                    play_video_stream(link, chosen, ytdlp, ffmpeg_bin)
                 dirty = True
-            elif kp.debounced_press("UP", 0.08, now):
-                selected = (selected - 1) % len(items)
-                dirty = True
-            elif kp.debounced_press("ENTER", 0.15, now) or kp.debounced_press("2ND", 0.15, now):
-                chosen = items[selected]
-                if chosen.search_query:
-                    query = chosen.search_query
-                    perform_search(chosen.search_query, src_override=chosen.provider)
-                else:
-                    kp.consume_edges()
-                    ffmpeg_bin = ensure_ffmpeg_for_playback(link)
-                    if ffmpeg_bin:
-                        play_video_stream(link, chosen, ytdlp, ffmpeg_bin)
-                    dirty = True
-                    force_next = True
+                force_next = True
 
         if selected < scroll:
             scroll = selected
