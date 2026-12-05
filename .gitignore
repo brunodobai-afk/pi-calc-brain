@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*$py.class
+calc_client/obj/
+*.bak
+.DS_Store
+Thumbs.db
+benchmark_report.txt

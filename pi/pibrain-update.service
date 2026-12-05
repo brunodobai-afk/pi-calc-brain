@@ -1,0 +1,14 @@
+[Unit]
+Description=Pi-Brain Automatic Bootfs Sync Updater
+After=local-fs.target
+Before=pibrain.service
+ConditionPathIsDirectory=/boot/firmware/pibrain
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/local/bin/pibrain-update.sh __USER__ __GAMES_DIR__
+
+[Install]
+WantedBy=multi-user.target

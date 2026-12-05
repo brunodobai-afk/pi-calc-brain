@@ -1,0 +1,16 @@
+[Unit]
+Description=Pi-Brain TI-83 Premium CE USB Display & Game Host
+After=local-fs.target pibrain-update.service
+
+[Service]
+Type=simple
+User=__USER__
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
+WorkingDirectory=/opt/pibrain
+ExecStartPre=+/usr/bin/python3 /opt/pibrain/pibrain_bootstrap.py --enqueue __USER__
+ExecStart=/usr/bin/python3 -u /opt/pibrain/pibrain_launcher.py --games-dir __GAMES_DIR__
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
