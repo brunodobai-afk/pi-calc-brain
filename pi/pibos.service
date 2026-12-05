@@ -1,0 +1,19 @@
+[Unit]
+Description=PIBos TI-83 Premium CE USB Display & Game Host
+After=local-fs.target pibos-update.service pibos-perf.service pibos-zram.service pibos-splash.service
+Wants=pibos-perf.service pibos-zram.service
+
+[Service]
+Type=simple
+User=__USER__
+Nice=-5
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
+Environment=PIBOS_HOME=/opt/pibos
+WorkingDirectory=/opt/pibos
+ExecStartPre=+/usr/bin/python3 /opt/pibos/pibrain_bootstrap.py --enqueue __USER__
+ExecStart=/usr/bin/python3 -u /opt/pibos/pibrain_launcher.py --games-dir __GAMES_DIR__
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

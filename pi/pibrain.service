@@ -1,10 +1,11 @@
 [Unit]
-Description=Pi-Brain TI-83 Premium CE USB Display & Game Host
+Description=PIBos USB Display & Game Host (Boot-1 Compat Unit)
 After=local-fs.target pibrain-update.service
 
 [Service]
 Type=simple
 User=__USER__
+Nice=-5
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
 WorkingDirectory=/opt/pibrain
 ExecStartPre=+/usr/bin/python3 /opt/pibrain/pibrain_bootstrap.py --enqueue __USER__

@@ -1,0 +1,12 @@
+[Unit]
+Description=PIBos Performance & USB/CPU/Wi-Fi Latency Daemon
+After=local-fs.target sysinit.target
+Before=pibos.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pibos-perf-daemon.sh
+
+[Install]
+WantedBy=multi-user.target

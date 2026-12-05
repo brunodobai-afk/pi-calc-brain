@@ -3,6 +3,10 @@ __pycache__/
 *$py.class
 calc_client/obj/
 pi/media/
+dist/
+build_work/
+*.img
+*.img.xz
 *.mp4
 *.mkv
 *.srt
@@ -10,3 +14,4 @@ pi/media/
 .DS_Store
 Thumbs.db
 benchmark_report.txt
+last_install.log

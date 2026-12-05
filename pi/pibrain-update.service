@@ -1,5 +1,5 @@
 [Unit]
-Description=Pi-Brain Automatic Bootfs Sync Updater
+Description=PIBos Bootfs Sync Updater (Legacy Path Compat)
 After=local-fs.target
 Before=pibrain.service
 ConditionPathIsDirectory=/boot/firmware/pibrain

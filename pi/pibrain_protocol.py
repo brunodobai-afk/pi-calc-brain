@@ -138,10 +138,14 @@ RES_SPECS: Dict[str, Tuple[int, int, int, int, int, int, int, int, int, str, str
 }
 
 DISPLAY_CFG_PATHS = (
+    "/opt/pibos/display_cfg.json",
+    os.path.expanduser("~/.pibos_display.json"),
     "/opt/pibrain/display_cfg.json",
     os.path.expanduser("~/.pibrain_display.json"),
 )
 PERF_CFG_PATHS = (
+    "/opt/pibos/perf_cfg.json",
+    os.path.expanduser("~/.pibos_perf.json"),
     "/opt/pibrain/perf_cfg.json",
     os.path.expanduser("~/.pibrain_perf.json"),
 )

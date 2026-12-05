@@ -45,19 +45,38 @@ from pibrain_protocol import (
     scale_array_to_res,
 )
 from pibrain_ui import (
-    PS4_ACCENT,
-    PS4_BORDER,
-    PS4_CARD,
-    PS4_CARD_SEL,
-    PS4_GLOW,
-    ps4_backdrop,
+    PIBOS_ACCENT,
+    PIBOS_BG,
+    PIBOS_BORDER,
+    PIBOS_CARD,
+    PIBOS_CARD_ALT,
+    PIBOS_CARD_SEL,
+    PIBOS_GLOW,
+    PIBOS_HDR,
+    PIBOS_MUTED,
+    pibos_backdrop,
 )
+try:
+    from pibos_splash import draw_calculator_logo, render_boot_splash
+except Exception:
+    draw_calculator_logo = None
+    render_boot_splash = None
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 BUILTIN_GAMES_DIR = os.path.join(SCRIPT_DIR, "games")
-DEFAULT_USER_GAMES_DIR = os.path.expanduser("~/pi_games")
+
+
+def _default_user_games_dir() -> str:
+    p_new = os.path.expanduser("~/pibos_games")
+    p_old = os.path.expanduser("~/pi_games")
+    if os.path.exists(p_new) or not os.path.exists(p_old):
+        return p_new
+    return p_old
+
+
+DEFAULT_USER_GAMES_DIR = _default_user_games_dir()
 
 
 @dataclass
@@ -138,16 +157,24 @@ def scan_games(user_games_dir: str) -> List[GameEntry]:
     os.makedirs(user_games_dir, exist_ok=True)
 
     seen_paths = set()
-    for folder, tag in [(BUILTIN_GAMES_DIR, "Pi Demo"), (user_games_dir, "SD Game")]:
+    seen_names = set()
+    folders = [(BUILTIN_GAMES_DIR, "Pi Demo"), (user_games_dir, "SD Game")]
+    alt_old_dir = os.path.expanduser("~/pi_games")
+    if os.path.isdir(alt_old_dir) and os.path.abspath(alt_old_dir) != os.path.abspath(user_games_dir):
+        folders.append((alt_old_dir, "SD Game"))
+
+    for folder, tag in folders:
         if not os.path.isdir(folder):
             continue
         for fname in sorted(os.listdir(folder)):
             if fname.startswith(".") or fname == "__pycache__":
                 continue
             fpath = os.path.join(folder, fname)
-            if fpath in seen_paths or os.path.isdir(fpath):
+            rpath = os.path.realpath(fpath)
+            if rpath in seen_paths or fname.lower() in seen_names or os.path.isdir(fpath):
                 continue
-            seen_paths.add(fpath)
+            seen_paths.add(rpath)
+            seen_names.add(fname.lower())
 
             lower = fname.lower()
             nice_name = os.path.splitext(fname)[0].replace("_", " ").strip()
@@ -210,7 +237,7 @@ def scan_games(user_games_dir: str) -> List[GameEntry]:
     )
     entries.append(
         GameEntry(
-            title="App Store (Ubuntu)",
+            title="PIBos App Store",
             kind="appstore",
             path="",
             subtitle="Install Games & Apps (APT)",
@@ -284,110 +311,103 @@ def _gpu_status_summary() -> str:
     return "GPU:NO HDMI-D"
 
 
-PS4_TOP_FUNCTIONS: Tuple[Tuple[str, str, str], ...] = (
-    ("Store", "appstore", "Ubuntu/Pi App Store"),
-    ("PibFetch", "pibfetch", "USB/CPU + DLSS/FrameGen"),
-    ("Network", "wifi_cfg", "Wi-Fi Config & 123 Keys"),
-    ("Ongezellig", "ongezellig", "320x240 @ 60F + Subs"),
-    ("Video", "youtube", "YouTube & Archive"),
-    ("Browser", "browser", "NetSurf Web Browser"),
-    ("Settings", "display_cfg", "Resolution & Display"),
-)
-
-
-def _ps4_cover_theme(entry: GameEntry) -> Tuple[Tuple[int, int, int], Tuple[int, int, int], str]:
+def _pibos_cover_theme(entry: GameEntry) -> Tuple[Tuple[int, int, int], Tuple[int, int, int], str]:
     t = entry.title.lower()
     k = entry.kind
     if k == "display_cfg":
-        return (28, 66, 138), (150, 225, 255), "gear"
+        return (12, 34, 24), PIBOS_ACCENT, "gear"
     if k == "pibfetch":
-        return (136, 22, 68), (110, 240, 255), "fetch"
+        return (12, 40, 28), PIBOS_GLOW, "fetch"
     if k == "appstore":
-        return (182, 64, 24), (255, 224, 170), "store"
+        return (44, 24, 16), (255, 168, 92), "store"
     if k == "wifi_cfg":
-        return (18, 92, 168), (140, 245, 220), "wifi"
+        return (12, 36, 44), (105, 240, 225), "wifi"
     if k == "youtube":
-        return (168, 24, 42), (255, 235, 235), "video"
+        return (46, 16, 22), (255, 130, 145), "video"
     if k == "ongezellig":
-        return (148, 72, 26), (255, 228, 175), "tv"
+        return (42, 26, 14), (255, 198, 120), "tv"
     if k == "browser":
-        return (24, 96, 178), (165, 238, 255), "globe"
+        return (14, 34, 48), (125, 225, 255), "globe"
     if k == "desktop":
-        return (22, 48, 74), (105, 245, 165), "term"
+        return (10, 28, 20), PIBOS_ACCENT, "term"
     if k == "sysinfo":
-        return (36, 72, 128), (210, 235, 255), "sd"
+        return (14, 34, 28), (165, 240, 205), "sd"
     if "doom" in t:
-        return (138, 22, 22), (255, 200, 72), "doom"
+        return (44, 14, 14), (255, 195, 75), "doom"
     if "openarena" in t or "arena" in t:
-        return (170, 62, 18), (255, 225, 125), "arena"
+        return (48, 22, 12), (255, 205, 110), "arena"
     if "dodger" in t or "space" in t:
-        return (24, 44, 118), (130, 235, 255), "rocket"
+        return (14, 26, 48), (130, 235, 255), "rocket"
     if "brick" in t or "tetris" in t:
-        return (28, 108, 148), (255, 215, 90), "bricks"
+        return (14, 36, 42), (255, 215, 90), "bricks"
     if "bench" in t:
-        return (22, 108, 92), (160, 255, 205), "gauge"
-    return (36, 86, 152), (205, 235, 255), "pad"
+        return (12, 38, 28), PIBOS_GLOW, "gauge"
+    return (14, 34, 24), PIBOS_GLOW, "pad"
 
 
-def _draw_ps4_glyph(d: ImageDraw.ImageDraw, x0: int, y0: int, size: int, icon: str, fg: Tuple[int, int, int], bg: Tuple[int, int, int]) -> None:
+def _draw_pibos_glyph(
+    d: ImageDraw.ImageDraw, x0: int, y0: int, size: int, icon: str, fg: Tuple[int, int, int], bg: Tuple[int, int, int]
+) -> None:
     m = size // 2
-    q = max(3, size // 4)
+    q = max(2, size // 4)
+    w_line = max(1, size // 14)
     x1, y1 = x0 + size - 1, y0 + size - 1
     if icon == "store":
-        d.rectangle([x0 + q, y0 + q + 2, x1 - q, y1 - q + 2], outline=fg, width=max(1, size // 14))
-        d.arc([x0 + m - q // 2, y0 + q - 4, x0 + m + q // 2, y0 + q + 4], 180, 360, fill=fg, width=max(1, size // 14))
+        d.rectangle([x0 + q, y0 + q + 1, x1 - q, y1 - q + 1], outline=fg, width=w_line)
+        d.arc([x0 + m - q // 2, y0 + q - 3, x0 + m + q // 2, y0 + q + 3], 180, 360, fill=fg, width=w_line)
     elif icon == "fetch":
-        d.ellipse([x0 + q, y0 + q, x1 - q, y1 - q], outline=fg, width=max(1, size // 14))
-        d.line([x0 + q + 2, y0 + m, x0 + m - 2, y0 + m - 5, x0 + m + 2, y0 + m + 5, x1 - q - 2, y0 + m], fill=(120, 255, 190), width=max(1, size // 14))
+        d.ellipse([x0 + q, y0 + q, x1 - q, y1 - q], outline=fg, width=w_line)
+        d.line(
+            [x0 + q + 1, y0 + m, x0 + m - 2, y0 + m - 3, x0 + m + 2, y0 + m + 3, x1 - q - 1, y0 + m],
+            fill=PIBOS_ACCENT,
+            width=w_line,
+        )
     elif icon == "wifi":
-        d.arc([x0 + 4, y0 + 5, x1 - 4, y1 - 3], 215, 325, fill=fg, width=max(1, size // 12))
-        d.arc([x0 + q, y0 + q + 2, x1 - q, y1 - 4], 215, 325, fill=fg, width=max(1, size // 12))
-        d.ellipse([x0 + m - 2, y1 - q - 1, x0 + m + 2, y1 - q + 3], fill=fg)
+        d.arc([x0 + 3, y0 + 3, x1 - 3, y1 - 2], 215, 325, fill=fg, width=w_line)
+        d.arc([x0 + q, y0 + q + 1, x1 - q, y1 - 3], 215, 325, fill=fg, width=w_line)
+        d.ellipse([x0 + m - 1, y1 - q, x0 + m + 1, y1 - q + 2], fill=fg)
     elif icon == "video":
-        d.polygon([(x0 + q + 2, y0 + q), (x1 - q, y0 + m), (x0 + q + 2, y1 - q)], fill=fg)
+        d.polygon([(x0 + q + 1, y0 + q), (x1 - q, y0 + m), (x0 + q + 1, y1 - q)], fill=fg)
     elif icon == "tv":
-        d.rectangle([x0 + q - 1, y0 + q + 2, x1 - q + 1, y1 - q], outline=fg, width=max(1, size // 14))
-        d.line([x0 + m, y0 + q + 2, x0 + q + 1, y0 + 3], fill=fg, width=1)
-        d.line([x0 + m, y0 + q + 2, x1 - q - 1, y0 + 3], fill=fg, width=1)
+        d.rectangle([x0 + q - 1, y0 + q + 1, x1 - q + 1, y1 - q], outline=fg, width=w_line)
+        d.line([x0 + m, y0 + q + 1, x0 + q + 1, y0 + 2], fill=fg, width=1)
+        d.line([x0 + m, y0 + q + 1, x1 - q - 1, y0 + 2], fill=fg, width=1)
     elif icon == "globe":
-        d.ellipse([x0 + q - 1, y0 + q - 1, x1 - q + 1, y1 - q + 1], outline=fg, width=max(1, size // 14))
+        d.ellipse([x0 + q - 1, y0 + q - 1, x1 - q + 1, y1 - q + 1], outline=fg, width=w_line)
         d.line([x0 + q, y0 + m, x1 - q, y0 + m], fill=fg, width=1)
         d.line([x0 + m, y0 + q, x0 + m, y1 - q], fill=fg, width=1)
     elif icon == "gear":
-        d.ellipse([x0 + q, y0 + q, x1 - q, y1 - q], outline=fg, width=max(2, size // 10))
-        d.ellipse([x0 + m - 3, y0 + m - 3, x0 + m + 3, y0 + m + 3], fill=fg)
+        d.ellipse([x0 + q, y0 + q, x1 - q, y1 - q], outline=fg, width=max(1, size // 9))
+        d.ellipse([x0 + m - 2, y0 + m - 2, x0 + m + 2, y0 + m + 2], fill=fg)
     elif icon == "term":
-        d.line([x0 + q, y0 + q + 2, x0 + m, y0 + m, x0 + q, y1 - q - 2], fill=fg, width=max(1, size // 12))
-        d.line([x0 + m + 1, y1 - q - 2, x1 - q, y1 - q - 2], fill=fg, width=max(1, size // 12))
+        d.line([x0 + q, y0 + q + 1, x0 + m, y0 + m, x0 + q, y1 - q - 1], fill=fg, width=w_line)
+        d.line([x0 + m + 1, y1 - q - 1, x1 - q, y1 - q - 1], fill=fg, width=w_line)
     elif icon in ("doom", "arena"):
-        d.polygon([(x0 + m, y0 + q - 2), (x1 - q + 2, y0 + m), (x0 + m, y1 - q + 2), (x0 + q - 2, y0 + m)], fill=fg)
-        d.polygon([(x0 + m, y0 + m - 4), (x0 + m + 4, y0 + m), (x0 + m, y0 + m + 4), (x0 + m - 4, y0 + m)], fill=bg)
+        d.polygon([(x0 + m, y0 + q - 1), (x1 - q + 1, y0 + m), (x0 + m, y1 - q + 1), (x0 + q - 1, y0 + m)], fill=fg)
+        d.polygon([(x0 + m, y0 + m - 2), (x0 + m + 2, y0 + m), (x0 + m, y0 + m + 2), (x0 + m - 2, y0 + m)], fill=bg)
     elif icon == "rocket":
-        d.polygon([(x0 + m, y0 + q - 2), (x1 - q, y1 - q), (x0 + m, y1 - q - 4), (x0 + q, y1 - q)], fill=fg)
+        d.polygon([(x0 + m, y0 + q - 1), (x1 - q, y1 - q), (x0 + m, y1 - q - 3), (x0 + q, y1 - q)], fill=fg)
     elif icon == "bricks":
-        d.rectangle([x0 + q, y0 + q, x0 + m - 1, y0 + m - 2], fill=fg)
-        d.rectangle([x0 + m + 1, y0 + q, x1 - q, y0 + m - 2], fill=(120, 235, 255))
-        d.rectangle([x0 + q, y0 + m + 2, x1 - q, y1 - q], fill=fg)
+        d.rectangle([x0 + q, y0 + q, x0 + m - 1, y0 + m - 1], fill=fg)
+        d.rectangle([x0 + m + 1, y0 + q, x1 - q, y0 + m - 1], fill=PIBOS_ACCENT)
+        d.rectangle([x0 + q, y0 + m + 1, x1 - q, y1 - q], fill=fg)
     elif icon == "gauge":
-        d.arc([x0 + q - 2, y0 + q, x1 - q + 2, y1 - q + 4], 180, 360, fill=fg, width=max(1, size // 12))
-        d.line([x0 + m, y1 - q - 2, x1 - q - 1, y0 + q + 3], fill=(255, 225, 115), width=max(1, size // 12))
+        d.arc([x0 + q - 1, y0 + q, x1 - q + 1, y1 - q + 2], 180, 360, fill=fg, width=w_line)
+        d.line([x0 + m, y1 - q - 1, x1 - q - 1, y0 + q + 2], fill=(255, 225, 115), width=w_line)
     else:
-        d.rounded_rectangle([x0 + q - 2, y0 + q + 2, x1 - q + 2, y1 - q - 2], radius=3, outline=fg, width=max(1, size // 14))
-        d.line([x0 + q + 2, y0 + m, x0 + q + 6, y0 + m], fill=fg, width=1)
-        d.line([x0 + q + 4, y0 + m - 2, x0 + q + 4, y0 + m + 2], fill=fg, width=1)
+        d.rounded_rectangle([x0 + q - 1, y0 + q + 1, x1 - q + 1, y1 - q - 1], radius=2, outline=fg, width=w_line)
+        d.line([x0 + q + 2, y0 + m, x0 + q + 5, y0 + m], fill=fg, width=1)
+        d.line([x0 + q + 3, y0 + m - 1, x0 + q + 3, y0 + m + 1], fill=fg, width=1)
 
 
-def _draw_ps4_cover(d: ImageDraw.ImageDraw, x0: int, y0: int, size: int, entry: GameEntry, focused: bool) -> None:
-    bg, fg, icon = _ps4_cover_theme(entry)
+def _draw_pibos_cover(d: ImageDraw.ImageDraw, x0: int, y0: int, size: int, entry: GameEntry) -> None:
+    bg, fg, icon = _pibos_cover_theme(entry)
     x1, y1 = x0 + size - 1, y0 + size - 1
-    d.rectangle([x0, y0, x1, y1], fill=bg, outline=PS4_GLOW if focused else PS4_BORDER, width=2 if focused else 1)
-    # Subtle PlayStation top highlight sheen
-    d.line([x0 + 2, y0 + 2, x1 - 2, y0 + 2], fill=(min(255, bg[0] + 45), min(255, bg[1] + 55), min(255, bg[2] + 65)), width=1)
-    _draw_ps4_glyph(d, x0, y0 - (4 if size >= 64 else 0), size, icon, fg, bg)
-    if size >= 64:
-        tag = entry.title[:10].upper()
-        d.rectangle([x0 + 2, y1 - 14, x1 - 2, y1 - 2], fill=(6, 16, 42))
-        d.text((x0 + 5, y1 - 12), tag, font=FONT_SM, fill=(240, 248, 255))
+    d.rounded_rectangle([x0, y0, x1, y1], radius=max(4, size // 7), fill=bg, outline=PIBOS_BORDER, width=1)
+    if entry.kind == "sysinfo" and draw_calculator_logo is not None and size >= 32:
+        draw_calculator_logo(d, x0 + 5, y0 + 5, size - 10, bg=(12, 24, 18), accent=PIBOS_ACCENT)
+    else:
+        _draw_pibos_glyph(d, x0 + 2, y0 + 2, size - 4, icon, fg, bg)
 
 
 def _render_launcher_compact(
@@ -402,42 +422,43 @@ def _render_launcher_compact(
     focus_top: bool = False,
     top_idx: int = 0,
 ) -> np.ndarray:
-    """Pixel-crisp PS4 Orbis-style UI rendered natively at 64x48..192x144."""
-    arr = ps4_backdrop(w, h).copy()
+    """Pixel-crisp Matrix-Obsidian PIBos menu rendered natively at 64x48..192x144."""
+    arr = pibos_backdrop(w, h).copy()
     hdr_h = 7
     ftr_h = 7
-    arr[:hdr_h, :] = (7, 22, 58)
-    arr[hdr_h, :] = PS4_ACCENT
+    arr[:hdr_h, :] = PIBOS_HDR
+    arr[hdr_h, :] = PIBOS_ACCENT
     clk = current_clock_str()
 
     max_chars = max(10, (w - 2) // 4)
-    hdr_txt = f"PS4 {clk}" if w <= 96 else f"PS4 {res_label} {clk} {ip_addr[:9]}"
-    _draw_tiny_text(arr, 1, 1, hdr_txt[:max_chars], (180, 232, 255))
+    hdr_txt = f"PIBos {clk}" if w <= 112 else f"PIBos {res_label} {clk} {ip_addr[:8]}"
+    _draw_tiny_text(arr, 1, 1, hdr_txt[:max_chars], PIBOS_GLOW)
 
     row_h = 7
     top_y = hdr_h + 2
     vis = max(1, (h - top_y - ftr_h - 1) // row_h)
-    items: List[str] = (
-        [f"TOP:{lbl}" for lbl, _, _ in PS4_TOP_FUNCTIONS]
-        if focus_top
-        else [g.title for g in games]
-    )
-    active_idx = top_idx if focus_top else selected
-    first = max(0, min(max(0, len(items) - vis), active_idx - vis // 2))
+    first = max(0, min(max(0, len(games) - vis), selected - vis // 2))
     for slot in range(vis):
         idx = first + slot
-        if idx >= len(items):
+        if idx >= len(games):
             break
         ry = top_y + slot * row_h
-        is_sel = idx == active_idx
+        is_sel = idx == selected
         if is_sel:
-            arr[ry : ry + 6, :] = PS4_CARD_SEL
+            arr[ry : ry + 6, :] = PIBOS_CARD_SEL
+            arr[ry : ry + 6, :2] = PIBOS_ACCENT
         prefix = ">" if is_sel else " "
-        _draw_tiny_text(arr, 1, ry + 1, f"{prefix}{items[idx]}"[:max_chars], (255, 255, 255) if is_sel else (200, 225, 255))
+        _draw_tiny_text(
+            arr,
+            3,
+            ry + 1,
+            f"{prefix}{games[idx].title}"[: max_chars - 1],
+            (245, 255, 248) if is_sel else PIBOS_MUTED,
+        )
 
-    arr[h - ftr_h :, :] = (7, 20, 52)
-    ftr = toast if toast else ("[<>]GO [ENT]OK" if w < 120 else "[<>]SCRL [UP]BAR [ENT]START")
-    _draw_tiny_text(arr, 1, h - ftr_h + 1, ftr[:max_chars], (250, 225, 130) if toast else (180, 210, 245))
+    arr[h - ftr_h :, :] = PIBOS_HDR
+    ftr = toast if toast else ("[UP/DN] [ENT]GO" if w < 120 else "[UP/DN]MOVE [ENT]RUN [STAT]RES")
+    _draw_tiny_text(arr, 1, h - ftr_h + 1, ftr[:max_chars], (255, 226, 130) if toast else PIBOS_ACCENT)
     return arr
 
 
@@ -459,20 +480,23 @@ def render_launcher_frame(
 ) -> np.ndarray:
     tw, th = res_dims(res_mode)
     if tw < 240:
-        return _render_launcher_compact(
-            tw, th, games, selected, ip_addr, fps, global_tag, toast, focus_top=focus_top, top_idx=top_idx
-        )
+        return _render_launcher_compact(tw, th, games, selected, ip_addr, fps, global_tag, toast)
 
-    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
+    img = Image.fromarray(pibos_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
     clk = current_clock_str()
 
-    # PS4 Top Status Row (Avatar, Network dot + IP, Perf badge, Clock)
-    d.rectangle([0, 0, LCD_WIDTH - 1, 22], fill=(5, 18, 50))
-    d.ellipse([6, 3, 20, 17], fill=(22, 86, 175), outline=PS4_GLOW)
-    d.text((11, 5), "P", font=FONT_SM, fill=(255, 255, 255))
+    # PIBos Top Brand Bar (Calculator Logo + PIBos + Network/Perf + Live Clock)
+    d.rectangle([0, 0, LCD_WIDTH - 1, 22], fill=PIBOS_HDR)
+    d.line([0, 23, LCD_WIDTH - 1, 23], fill=PIBOS_ACCENT, width=1)
+    if draw_calculator_logo is not None:
+        draw_calculator_logo(d, 5, 2, 18, bg=(12, 24, 18), accent=PIBOS_ACCENT)
+    else:
+        d.rectangle([6, 4, 20, 18], fill=PIBOS_CARD_SEL, outline=PIBOS_ACCENT)
+    d.text((27, 4), "PIBos", font=FONT_LG, fill=PIBOS_GLOW)
+
     online = ip_addr != "offline"
-    d.ellipse([24, 8, 29, 13], fill=(80, 240, 145) if online else (235, 155, 65))
+    d.ellipse([76, 8, 82, 14], fill=(64, 240, 145) if online else (235, 145, 55))
     net_lbl = ip_addr[:14] if online else "offline"
     perf_bits = []
     if dlss_mode != "off":
@@ -483,84 +507,89 @@ def render_launcher_frame(
         perf_bits.append(f"{temp_c:.0f}C")
     if fps > 0.1:
         perf_bits.append(f"{fps:.0f}f")
-    mid_txt = f"{net_lbl}  {' '.join(perf_bits)}"
-    d.text((33, 6), mid_txt[:34], font=FONT_SM, fill=(190, 225, 255))
-    d.text((276, 5), clk, font=FONT_MD, fill=(245, 250, 255))
+    mid_txt = f"{net_lbl} {' '.join(perf_bits)}"
+    d.text((87, 6), mid_txt[:26], font=FONT_SM, fill=PIBOS_MUTED)
+    d.text((277, 5), clk, font=FONT_MD, fill=(240, 255, 246))
 
-    # PS4 Top System Function Bar (Store, PibFetch, Network, Ongezellig, Video, Browser, Settings)
-    icon_keys = ["store", "fetch", "wifi", "tv", "video", "globe", "gear"]
-    for ti, (lbl, _, _) in enumerate(PS4_TOP_FUNCTIONS):
-        tx = 12 + ti * 43
-        ty = 25
-        is_top_sel = focus_top and (ti == top_idx)
-        box_fill = PS4_CARD_SEL if is_top_sel else (10, 30, 76)
-        box_out = PS4_GLOW if is_top_sel else (40, 88, 162)
-        d.rectangle([tx, ty, tx + 36, ty + 23], fill=box_fill, outline=box_out, width=2 if is_top_sel else 1)
-        _draw_ps4_glyph(
-            d, tx + 8, ty + 1, 20, icon_keys[ti], (255, 255, 255) if is_top_sel else (175, 215, 255), box_fill
-        )
-        if is_top_sel:
-            d.text((tx - 2, ty + 24), lbl[:8], font=FONT_SM, fill=PS4_GLOW)
+    # Left Pane: Clean Single Vertical Menu (7 spacious rows)
+    n_total = len(games)
+    vis_rows = 7
+    safe_sel = selected % n_total if n_total else 0
+    if safe_sel < scroll:
+        view_top = safe_sel
+    elif safe_sel >= scroll + vis_rows:
+        view_top = safe_sel - vis_rows + 1
+    else:
+        view_top = max(0, min(max(0, n_total - vis_rows), scroll))
 
-    if not focus_top:
-        d.line([8, 52, LCD_WIDTH - 9, 52], fill=(42, 98, 178), width=1)
+    list_x0, list_x1 = 6, 185
+    list_y0 = 28
+    row_h = 24
+    row_step = 26
 
-    # PS4 Horizontal Cover-Flow Content Area
+    for slot in range(vis_rows):
+        idx = view_top + slot
+        if idx >= n_total:
+            break
+        g = games[idx]
+        ry = list_y0 + slot * row_step
+        is_sel = idx == safe_sel
+        row_bg = PIBOS_CARD_SEL if is_sel else PIBOS_CARD
+        row_out = PIBOS_GLOW if is_sel else PIBOS_BORDER
+        d.rounded_rectangle([list_x0, ry, list_x1, ry + row_h], radius=4, fill=row_bg, outline=row_out)
+        if is_sel:
+            d.rectangle([list_x0 + 1, ry + 3, list_x0 + 4, ry + row_h - 3], fill=PIBOS_ACCENT)
+
+        bg_ic, fg_ic, icon_name = _pibos_cover_theme(g)
+        _draw_pibos_glyph(d, list_x0 + 7, ry + 4, 16, icon_name, fg_ic, bg_ic)
+        title_col = (248, 255, 250) if is_sel else (206, 232, 218)
+        d.text((list_x0 + 27, ry + 6), g.title[:22], font=FONT_SM if len(g.title) > 14 else FONT_MD, fill=title_col)
+
+    # Tiny vertical scroll indicator on list right edge
+    if n_total > vis_rows:
+        trk_y0, trk_y1 = list_y0 + 2, list_y0 + vis_rows * row_step - 4
+        d.line([188, trk_y0, 188, trk_y1], fill=(18, 52, 34), width=2)
+        thumb_h = max(16, int((trk_y1 - trk_y0) * vis_rows / float(n_total)))
+        thumb_y = trk_y0 + int((trk_y1 - trk_y0 - thumb_h) * (view_top / float(max(1, n_total - vis_rows))))
+        d.line([188, thumb_y, 188, thumb_y + thumb_h], fill=PIBOS_ACCENT, width=2)
+
+    # Right Top Pane: Particular Inspector Card for highlighted entry
+    ins_x0, ins_x1 = 193, LCD_WIDTH - 6
+    d.rounded_rectangle([ins_x0, 28, ins_x1, 146], radius=5, fill=PIBOS_CARD_ALT, outline=PIBOS_BORDER)
     if games:
-        cur_entry = games[selected % len(games)]
-        _draw_ps4_cover(d, 12, 57, 74, cur_entry, focused=(not focus_top))
-
-        # Iconic PS4 "Start" pill right below hero cover
-        start_bg = (32, 118, 228) if not focus_top else (16, 48, 106)
-        d.rectangle([12, 134, 86, 150], fill=start_bg, outline=PS4_GLOW if not focus_top else PS4_BORDER)
-        d.text((34, 136), "Start", font=FONT_SM, fill=(255, 255, 255))
-
-        # Flowing horizontal neighboring tiles to the right
-        n_total = len(games)
-        for off in range(1, min(5, n_total)):
-            n_idx = (selected + off) % n_total
-            nx = 96 + (off - 1) * 55
-            if nx + 48 > LCD_WIDTH - 4:
-                break
-            _draw_ps4_cover(d, nx, 66, 48, games[n_idx], focused=False)
-
-        # Focused Title / Subtitle / Index Info beside Hero Cover
-        active_desc = (
-            f"{PS4_TOP_FUNCTIONS[top_idx][0]}  -  {PS4_TOP_FUNCTIONS[top_idx][2]}"
-            if focus_top
-            else cur_entry.title
+        cur_entry = games[safe_sel]
+        d.text((ins_x1 - 36, 33), f"{safe_sel + 1}/{n_total}", font=FONT_SM, fill=PIBOS_MUTED)
+        _draw_pibos_cover(d, ins_x0 + 36, 34, 44, cur_entry)
+        d.text(
+            (ins_x0 + 7, 84),
+            cur_entry.title[:19],
+            font=FONT_SM if len(cur_entry.title) > 15 else FONT_MD,
+            fill=PIBOS_GLOW,
         )
-        sub_txt = (
-            "Top System Function (Press [DOWN] for Games)"
-            if focus_top
-            else (f"Global Res: {global_tag}" if cur_entry.kind == "display_cfg" else cur_entry.subtitle)
-        )
-        d.text((96, 120), active_desc[:24], font=FONT_LG, fill=(255, 255, 255))
-        d.text((96, 137), sub_txt[:34], font=FONT_SM, fill=(165, 218, 255))
-        if not focus_top:
-            d.text((274, 137), f"{selected + 1}/{n_total}", font=FONT_SM, fill=(140, 195, 245))
+        sub_src = f"Global: {global_tag}" if cur_entry.kind == "display_cfg" else cur_entry.subtitle
+        wrapped = textwrap.wrap(sub_src, width=18)
+        for li, line_txt in enumerate(wrapped[:2]):
+            d.text((ins_x0 + 7, 102 + li * 13), line_txt, font=FONT_SM, fill=(210, 238, 224))
+        d.rounded_rectangle([ins_x0 + 28, 129, ins_x1 - 28, 142], radius=3, fill=PIBOS_CARD_SEL, outline=PIBOS_ACCENT)
+        d.text((ins_x0 + 44, 131), "LAUNCH", font=FONT_SM, fill=(255, 255, 255))
 
-    # Lower PS4 Status & microSD Strip
+    # Right Bottom Pane: Live MicroSD & Perf Status Card
     used_gb, free_gb, total_gb, pct = get_storage_stats(user_games_dir)
-    d.rectangle([12, 156, LCD_WIDTH - 13, 206], fill=PS4_CARD, outline=PS4_BORDER)
-    d.text(
-        (18, 161),
-        f"SD: {free_gb:.1f}/{total_gb:.1f}GB Free   RES:{global_tag}   DLSS:{dlss_mode.upper()}   FG:{framegen_mode.upper()}",
-        font=FONT_SM,
-        fill=(225, 242, 255),
-    )
-    bar_x0, bar_y0, bar_x1, bar_y1 = 18, 177, LCD_WIDTH - 19, 184
-    d.rectangle([bar_x0, bar_y0, bar_x1, bar_y1], fill=(6, 18, 48), outline=(56, 108, 185))
-    fill_w = int((bar_x1 - bar_x0 - 2) * min(100.0, max(2.0, pct)) / 100.0)
-    bar_col = (56, 208, 255) if pct < 75 else ((240, 190, 50) if pct < 90 else (235, 70, 70))
+    d.rounded_rectangle([ins_x0, 151, ins_x1, 209], radius=5, fill=PIBOS_CARD, outline=PIBOS_BORDER)
+    d.text((ins_x0 + 7, 156), f"SD {free_gb:.1f}/{total_gb:.0f}GB", font=FONT_SM, fill=(230, 250, 238))
+    bar_x0, bar_y0, bar_x1, bar_y1 = ins_x0 + 7, 170, ins_x1 - 7, 176
+    d.rectangle([bar_x0, bar_y0, bar_x1, bar_y1], fill=(6, 16, 12), outline=PIBOS_BORDER)
+    fill_w = max(2, int((bar_x1 - bar_x0 - 2) * min(100.0, max(2.0, pct)) / 100.0))
+    bar_col = PIBOS_ACCENT if pct < 75 else ((240, 190, 50) if pct < 90 else (235, 70, 70))
     d.rectangle([bar_x0 + 1, bar_y0 + 1, bar_x0 + 1 + fill_w, bar_y1 - 1], fill=bar_col)
-    d.text((18, 190), "[UP] Top Bar (Store/PibFetch/WiFi)  [ALPHA] Rescan  [STAT] Res", font=FONT_SM, fill=(160, 210, 248))
+    d.text((ins_x0 + 7, 181), f"RES:{global_tag[:4]} FG:{framegen_mode[:4].upper()}", font=FONT_SM, fill=PIBOS_MUTED)
+    d.text((ins_x0 + 7, 194), f"DLSS:{dlss_mode[:4].upper()} [STAT]", font=FONT_SM, fill=PIBOS_ACCENT)
 
-    # PS4 Bottom Action Guide Bar
-    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(5, 16, 46))
-    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PS4_BORDER, width=1)
-    footer = toast if toast else "[< >] Scroll   [UP/DN] Row   [ENTER] Start   [ON] Quit"
-    d.text((8, 222), footer[:52], font=FONT_SM, fill=(255, 226, 130) if toast else (188, 218, 250))
+    # Bottom Footer Guide Bar
+    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=PIBOS_HDR)
+    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PIBOS_BORDER, width=1)
+    footer = toast if toast else "[UP/DN] Move   [ENTER] Open   [STAT] Res   [ON] Quit"
+    d.text((8, 222), footer[:52], font=FONT_SM, fill=(255, 226, 130) if toast else PIBOS_MUTED)
 
     arr = np.array(img, dtype=np.uint8)
     return arr if res_mode == RES_FULL else scale_array_to_res(arr, res_mode)
@@ -570,7 +599,7 @@ def _ensure_netsurf_hotlist() -> None:
     """Populate lightweight HTML bookmarks (including Invidious HTML) if absent."""
     html = (
         "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
-        "<TITLE>Pi-Brain Bookmarks</TITLE><H1>Pi-Brain Bookmarks</H1>\n<DL><p>\n"
+        "<TITLE>PIBos Bookmarks</TITLE><H1>PIBos Bookmarks</H1>\n<DL><p>\n"
         '<DT><A HREF="https://lite.duckduckgo.com">DuckDuckGo Lite (Search)</A>\n'
         '<DT><A HREF="https://inv.nadeko.net">YouTube HTML (Invidious)</A>\n'
         '<DT><A HREF="https://en.m.wikipedia.org">Wikipedia Mobile</A>\n'
@@ -593,38 +622,38 @@ def show_message_screen(link: CalcLink, title: str, lines: List[str], wait_key: 
     clk = current_clock_str()
     tw, th = res_dims(ui_res)
     if tw < 240:
-        arr = ps4_backdrop(tw, th).copy()
-        arr[:7, :] = (7, 22, 58)
+        arr = pibos_backdrop(tw, th).copy()
+        arr[:7, :] = PIBOS_HDR
         mc = max(10, (tw - 2) // 4)
-        _draw_tiny_text(arr, 1, 1, title[:mc], PS4_ACCENT)
+        _draw_tiny_text(arr, 1, 1, title[:mc], PIBOS_ACCENT)
         y = 9
         for line in lines:
             wrapped = textwrap.wrap(line, width=mc) if line else [""]
             for sub in wrapped:
                 if y + 6 > th - 8:
                     break
-                _draw_tiny_text(arr, 1, y, sub, (240, 248, 255))
+                _draw_tiny_text(arr, 1, y, sub, (240, 255, 248))
                 y += 6
         if wait_key:
-            arr[th - 7 :, :] = (7, 20, 52)
-            _draw_tiny_text(arr, 1, th - 6, "[CLEAR/ENT] BACK"[:mc], (250, 225, 130))
+            arr[th - 7 :, :] = PIBOS_HDR
+            _draw_tiny_text(arr, 1, th - 6, "[CLEAR/ENT] BACK"[:mc], PIBOS_ACCENT)
         link.send_frame_rgb(arr, res_mode=ui_res, force_full=True, for_ui=True)
     else:
-        img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
+        img = Image.fromarray(pibos_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
         d = ImageDraw.Draw(img)
-        d.rectangle([10, 12, LCD_WIDTH - 11, LCD_HEIGHT - 13], fill=PS4_CARD, outline=PS4_GLOW)
-        d.text((20, 22), title[:24], font=FONT_LG, fill=PS4_ACCENT)
-        d.text((262, 24), clk, font=FONT_MD, fill=(215, 238, 255))
+        d.rounded_rectangle([10, 12, LCD_WIDTH - 11, LCD_HEIGHT - 13], radius=6, fill=PIBOS_CARD, outline=PIBOS_GLOW)
+        d.text((20, 22), title[:24], font=FONT_LG, fill=PIBOS_ACCENT)
+        d.text((262, 24), clk, font=FONT_MD, fill=PIBOS_MUTED)
         y = 48
         for line in lines:
             wrapped = textwrap.wrap(line, width=44) if line else [""]
             for sub in wrapped:
                 if y > 190:
                     break
-                d.text((20, y), sub, font=FONT_SM, fill=(240, 248, 255))
+                d.text((20, y), sub, font=FONT_SM, fill=(238, 255, 246))
                 y += 15
         if wait_key:
-            d.text((20, 206), "Press [ANNUL/CLEAR] or [ENTER] to go back", font=FONT_SM, fill=(250, 225, 130))
+            d.text((20, 206), "Press [ANNUL/CLEAR] or [ENTER] to go back", font=FONT_SM, fill=PIBOS_ACCENT)
         link.send_frame_rgb(np.array(img, dtype=np.uint8), force_full=True, for_ui=True)
 
     if not wait_key:
@@ -660,11 +689,11 @@ def _render_display_menu_frame(
     clk = current_clock_str()
     tw, th = res_dims(ui_res)
     if tw < 240:
-        arr = ps4_backdrop(tw, th).copy()
-        arr[:7, :] = (7, 22, 58)
+        arr = pibos_backdrop(tw, th).copy()
+        arr[:7, :] = PIBOS_HDR
         mc = max(10, (tw - 2) // 4)
         cur_lbl = "AUTO" if active_res == RES_AUTO else active_res
-        _draw_tiny_text(arr, 1, 1, f"SET:{cur_lbl} {clk}"[:mc], PS4_ACCENT)
+        _draw_tiny_text(arr, 1, 1, f"SET:{cur_lbl} {clk}"[:mc], PIBOS_ACCENT)
         vis = max(1, (th - 16) // 7)
         first = max(0, min(len(items) - vis, cursor - vis // 2))
         for slot in range(vis):
@@ -676,23 +705,23 @@ def _render_display_menu_frame(
             is_sel = idx == cursor
             is_act = (key == active_res)
             if is_sel:
-                arr[ry : ry + 6, :] = PS4_CARD_SEL
+                arr[ry : ry + 6, :] = PIBOS_CARD_SEL
             mark = "*" if is_act else (">" if is_sel else " ")
             short = key if key in RES_SPECS else ("ALL:" + ("ON" if apply_everything else "OFF") if key == "__SCOPE__" else "AUTO")
             txt = f"{mark}{lbl}" if tw >= 120 else f"{mark}{short}"
-            col = (115, 250, 185) if is_act else ((255, 255, 255) if is_sel else (200, 222, 252))
+            col = PIBOS_ACCENT if is_act else ((248, 255, 250) if is_sel else PIBOS_MUTED)
             _draw_tiny_text(arr, 1, ry + 1, txt[:mc], col)
-        arr[th - 7 :, :] = (7, 20, 52)
-        _draw_tiny_text(arr, 1, th - 6, "[ENT]SET [CLR]BACK"[:mc], (250, 225, 130))
+        arr[th - 7 :, :] = PIBOS_HDR
+        _draw_tiny_text(arr, 1, th - 6, "[ENT]SET [CLR]BACK"[:mc], PIBOS_ACCENT)
         return arr
 
-    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
+    img = Image.fromarray(pibos_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(7, 22, 58))
-    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PS4_ACCENT, width=1)
-    d.text((8, 5), "PS4 DISPLAY SETTINGS", font=FONT_LG, fill=(240, 250, 255))
-    d.text((168, 7), gpu_state[:16], font=FONT_SM, fill=(140, 235, 210))
-    d.text((274, 6), clk, font=FONT_MD, fill=(235, 248, 255))
+    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=PIBOS_HDR)
+    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PIBOS_ACCENT, width=1)
+    d.text((8, 5), "PIBos DISPLAY SETTINGS", font=FONT_LG, fill=PIBOS_GLOW)
+    d.text((184, 7), gpu_state[:14], font=FONT_SM, fill=PIBOS_ACCENT)
+    d.text((274, 6), clk, font=FONT_MD, fill=PIBOS_GLOW)
 
     y0 = 30
     row_h = 18
@@ -700,16 +729,16 @@ def _render_display_menu_frame(
         ry = y0 + idx * row_h
         is_sel = idx == cursor
         is_act = (key == active_res)
-        bg = PS4_CARD_SEL if is_sel else ((16, 56, 66) if is_act else PS4_CARD)
-        outline = PS4_GLOW if is_sel else ((85, 225, 175) if is_act else PS4_BORDER)
-        d.rectangle([8, ry, LCD_WIDTH - 9, ry + row_h - 2], fill=bg, outline=outline)
+        bg = PIBOS_CARD_SEL if is_sel else ((14, 46, 32) if is_act else PIBOS_CARD)
+        outline = PIBOS_GLOW if is_sel else (PIBOS_ACCENT if is_act else PIBOS_BORDER)
+        d.rounded_rectangle([8, ry, LCD_WIDTH - 9, ry + row_h - 2], radius=3, fill=bg, outline=outline)
         prefix = "*" if is_act else (">" if is_sel else " ")
-        col = (120, 250, 185) if is_act else ((255, 255, 255) if is_sel else (210, 230, 255))
+        col = PIBOS_GLOW if is_act else ((248, 255, 250) if is_sel else PIBOS_MUTED)
         d.text((14, ry + 3), f"{prefix} {lbl}", font=FONT_SM, fill=col)
 
-    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(7, 20, 52))
-    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PS4_BORDER, width=1)
-    d.text((8, 222), "[UP/DN] Select  [ENT] Apply  [L/R] Scope  [CLR] Back", font=FONT_SM, fill=(190, 215, 248))
+    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=PIBOS_HDR)
+    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PIBOS_BORDER, width=1)
+    d.text((8, 222), "[UP/DN] Select  [ENT] Apply  [L/R] Scope  [CLR] Back", font=FONT_SM, fill=PIBOS_MUTED)
     arr = np.array(img, dtype=np.uint8)
     return arr if ui_res == RES_FULL else scale_array_to_res(arr, ui_res)
 
@@ -764,15 +793,15 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
         used_gb, free_gb, total_gb, pct = get_storage_stats(user_games_dir)
         show_message_screen(
             link,
-            "Pi Storage & Adding Games",
+            "PIBos Storage & Games",
             [
                 f"MicroSD Free: {free_gb:.2f} GB / {total_gb:.2f} GB ({pct:.0f}% used)",
                 f"Games Folder: {user_games_dir}",
                 f"Pi Network IP: {ip_addr}",
                 "",
-                "How to install new games onto the Pi:",
+                "How to install new games onto PIBos:",
                 f"1. Copy .py, .sh, or ROMs into {user_games_dir}",
-                f"   via SSH/SCP, USB stick, or \\\\{ip_addr}\\pi_games",
+                "   via App Store, SSH/SCP, or USB stick",
                 "2. Press [ALPHA] in launcher to refresh list",
                 "3. Inside any X11 game: hold [GRAPH]+[CLEAR] to exit",
             ],
@@ -887,7 +916,7 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
             "Linux X11 Required",
             [
                 f"'{entry.title}' runs in Linux Xvfb + uinput.",
-                "Run Pi-Brain on your Raspberry Pi 3B to launch",
+                "Run PIBos on your Raspberry Pi 3B to launch",
                 "X11 Desktop, shell apps, and ROM emulators!",
             ],
         )
@@ -1012,26 +1041,34 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
 
 def run_launcher(port: Optional[str], user_games_dir: str) -> None:
     link = CalcLink(port=port)
-    print(f"[pi-brain] Games folder: {user_games_dir}")
-    print("[pi-brain] Waiting for TI-83 Premium CE (open PIBRAIN.8xp)...")
+    print(f"[pibos] Games folder: {user_games_dir}")
+    print("[pibos] Waiting for TI-83 Premium CE (open PIBRAIN.8xp)...")
 
     while True:
         if not link.connected:
             if not link.connect(timeout_s=0.5):
                 time.sleep(0.4)
                 continue
-            print(f"[pi-brain] Connected to calculator on {link.port_name}")
+            print(f"[pibos] Connected to calculator on {link.port_name}")
+            if render_boot_splash is not None:
+                try:
+                    ui_res = effective_res_mode(link, RES_FULL, for_ui=True)
+                    rw, rh = res_dims(ui_res)
+                    splash = render_boot_splash(rw, rh, step=6, status="PIBos MATRIX LINK READY", progress=1.0)
+                    link.send_frame_rgb(splash, res_mode=ui_res, force_full=True, for_ui=True)
+                    time.sleep(0.45)
+                except Exception:
+                    pass
 
         games = scan_games(user_games_dir)
         selected = 1 if len(games) > 1 else 0
-        focus_top = False
-        top_idx = 0
         scroll = 0
+        vis_rows = 7
         toast = ""
         toast_until = 0.0
         just_updated_flag = os.path.join(SCRIPT_DIR, ".just_updated")
         if os.path.exists(just_updated_flag):
-            toast = "Pi-Brain Updated!"
+            toast = "PIBos Updated!"
             toast_until = time.monotonic() + 5.0
             try:
                 os.remove(just_updated_flag)
@@ -1070,8 +1107,6 @@ def run_launcher(port: Optional[str], user_games_dir: str) -> None:
                     toast=toast,
                     res_mode=ui_res,
                     global_tag=g_tag,
-                    focus_top=focus_top,
-                    top_idx=top_idx,
                     dlss_mode=link.dlss_mode,
                     framegen_mode=link.framegen_mode,
                 )
@@ -1085,27 +1120,21 @@ def run_launcher(port: Optional[str], user_games_dir: str) -> None:
                     break
 
             kp = link.keypad
-            if kp.just_pressed("UP"):
-                if not focus_top:
-                    focus_top = True
-                    ui_dirty = True
-            elif kp.just_pressed("DOWN"):
-                if focus_top:
-                    focus_top = False
-                    ui_dirty = True
-            elif kp.just_pressed("RIGHT"):
-                if focus_top:
-                    top_idx = (top_idx + 1) % len(PS4_TOP_FUNCTIONS)
-                else:
-                    selected = (selected + 1) % len(games)
-                ui_dirty = True
-            elif kp.just_pressed("LEFT"):
-                if focus_top:
-                    top_idx = (top_idx - 1) % len(PS4_TOP_FUNCTIONS)
-                else:
+            if games:
+                if kp.just_pressed("UP"):
                     selected = (selected - 1) % len(games)
-                ui_dirty = True
-            elif kp.just_pressed("STAT"):
+                    ui_dirty = True
+                elif kp.just_pressed("DOWN"):
+                    selected = (selected + 1) % len(games)
+                    ui_dirty = True
+                elif kp.just_pressed("LEFT"):
+                    selected = (selected - 4) % len(games)
+                    ui_dirty = True
+                elif kp.just_pressed("RIGHT"):
+                    selected = (selected + 4) % len(games)
+                    ui_dirty = True
+
+            if kp.just_pressed("STAT"):
                 kp.consume_edges()
                 run_display_settings_menu(link)
                 force_next = True
@@ -1117,29 +1146,25 @@ def run_launcher(port: Optional[str], user_games_dir: str) -> None:
                 toast_until = now + 2.0
                 ui_dirty = True
             elif kp.just_pressed("ENTER") or kp.just_pressed("2ND"):
-                if focus_top:
-                    lbl, kind, sub = PS4_TOP_FUNCTIONS[top_idx]
-                    entry = next((g for g in games if g.kind == kind), GameEntry(title=lbl, kind=kind, path="", subtitle=sub))
-                else:
+                if games:
                     entry = games[selected]
-                kp.consume_edges()
-                launch_entry(link, entry, user_games_dir, ip_addr)
-                kp.consume_edges()
-                games = scan_games(user_games_dir)
-                selected = min(selected, max(0, len(games) - 1))
-                force_next = True
-                ui_dirty = True
+                    kp.consume_edges()
+                    launch_entry(link, entry, user_games_dir, ip_addr)
+                    kp.consume_edges()
+                    games = scan_games(user_games_dir)
+                    selected = min(selected, max(0, len(games) - 1))
+                    force_next = True
+                    ui_dirty = True
 
-            # Keep selection visible in 5-row window
             if selected < scroll:
                 scroll = selected
-            elif selected >= scroll + 5:
-                scroll = selected - 4
+            elif selected >= scroll + vis_rows:
+                scroll = selected - vis_rows + 1
 
             kp.consume_edges()
             time.sleep(0.012)
 
-        print("[pi-brain] Calculator disconnected. Waiting to reconnect...")
+        print("[pibos] Calculator disconnected. Waiting to reconnect...")
         link.disconnect()
         time.sleep(0.4)
 
@@ -1156,7 +1181,7 @@ def show_banner_once(port: Optional[str], title: str, subtitle: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Pi-Brain USB Launcher & Game Host")
+    parser = argparse.ArgumentParser(description="PIBos USB Launcher & Game Host")
     parser.add_argument("--port", default=None, help="Serial port (e.g. /dev/ttyACM0 or COM4)")
     parser.add_argument(
         "--games-dir",
@@ -1171,7 +1196,7 @@ def main() -> None:
     try:
         run_launcher(args.port, args.games_dir)
     except KeyboardInterrupt:
-        print("\n[pi-brain] Stopped.")
+        print("\n[pibos] Stopped.")
 
 
 if __name__ == "__main__":

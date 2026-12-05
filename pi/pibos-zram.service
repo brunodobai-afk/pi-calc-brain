@@ -1,0 +1,13 @@
+[Unit]
+Description=PIBos LZ4 Compressed ZRAM Swap Daemon
+After=local-fs.target
+Before=pibos.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pibos-zram.sh
+ExecStop=/sbin/swapoff /dev/zram0
+
+[Install]
+WantedBy=multi-user.target

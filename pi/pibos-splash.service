@@ -1,0 +1,15 @@
+[Unit]
+Description=PIBos HDMI Matrix Calculator Boot Splash
+DefaultDependencies=no
+After=systemd-vconsole-setup.service local-fs.target
+Before=getty@tty1.service display-manager.service pibos.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/pibos/pibos_splash.py --fb --duration 3.2 --fps 12
+StandardOutput=null
+StandardError=journal
+TimeoutStartSec=10
+
+[Install]
+WantedBy=multi-user.target

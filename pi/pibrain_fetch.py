@@ -34,13 +34,19 @@ from pibrain_ui import (
     FONT_LG,
     FONT_MD,
     FONT_SM,
-    PS4_ACCENT,
-    PS4_BORDER,
-    PS4_CARD,
-    PS4_CARD_SEL,
-    PS4_GLOW,
-    ps4_backdrop,
+    PIBOS_ACCENT,
+    PIBOS_BORDER,
+    PIBOS_CARD,
+    PIBOS_CARD_SEL,
+    PIBOS_GLOW,
+    PIBOS_HDR,
+    PIBOS_MUTED,
+    pibos_backdrop,
 )
+try:
+    from pibos_splash import draw_calculator_logo
+except Exception:
+    draw_calculator_logo = None
 
 
 class SysTelemetryReader:
@@ -173,21 +179,20 @@ class SysTelemetryReader:
 
 
 def _draw_pib_badge(d: ImageDraw.ImageDraw, x0: int, y0: int) -> None:
-    """Draw compact PS4-PlayStation x Raspberry Pi hardware emblem (28x28)."""
-    d.rectangle([x0, y0, x0 + 27, y0 + 27], fill=(10, 32, 82), outline=PS4_ACCENT)
-    # Top berry crown (Pi green)
-    d.rectangle([x0 + 8, y0 + 3, x0 + 13, y0 + 7], fill=(70, 225, 130))
-    d.rectangle([x0 + 15, y0 + 3, x0 + 20, y0 + 7], fill=(70, 225, 130))
-    # Raspberry body
-    d.rounded_rectangle([x0 + 6, y0 + 8, x0 + 21, y0 + 22], radius=4, fill=(215, 38, 92))
-    # Tiny PlayStation cyan triangle/cross highlight inside
-    d.polygon([(x0 + 14, y0 + 10), (x0 + 18, y0 + 18), (x0 + 10, y0 + 18)], outline=(145, 235, 255))
+    """Draw compact PIBos Calculator + Matrix hardware emblem (28x28)."""
+    if draw_calculator_logo is not None:
+        d.rounded_rectangle([x0, y0, x0 + 27, y0 + 27], radius=4, fill=(8, 22, 16), outline=PIBOS_ACCENT)
+        draw_calculator_logo(d, x0 + 2, y0 + 2, 24, bg=(12, 24, 18), accent=PIBOS_ACCENT)
+        return
+    d.rectangle([x0, y0, x0 + 27, y0 + 27], fill=PIBOS_CARD, outline=PIBOS_ACCENT)
+    d.rectangle([x0 + 6, y0 + 4, x0 + 21, y0 + 13], fill=(6, 20, 14), outline=PIBOS_ACCENT)
+    d.rectangle([x0 + 7, y0 + 16, x0 + 20, y0 + 23], fill=PIBOS_CARD_SEL)
 
 
 def _draw_meter_bar(
     d: ImageDraw.ImageDraw, x0: int, y0: int, w: int, h: int, pct: float, col: Tuple[int, int, int]
 ) -> None:
-    d.rectangle([x0, y0, x0 + w, y0 + h], fill=(6, 16, 44), outline=(42, 84, 152))
+    d.rectangle([x0, y0, x0 + w, y0 + h], fill=(6, 16, 12), outline=PIBOS_BORDER)
     fw = max(1, int((w - 2) * max(0.0, min(100.0, pct)) / 100.0))
     d.rectangle([x0 + 1, y0 + 1, x0 + 1 + fw, y0 + h - 1], fill=col)
 
@@ -202,22 +207,22 @@ def render_pibfetch_screen(
     fg = str(snap["framegen_mode"]).upper()
     gres = str(snap["global_res"]).upper()
     opts = [
-        ("PiB-DLSS", dlss, "CAS Edge + Anti-Shimmer"),
-        ("FrameGen", fg, "2X Motion Mid-Frame Gen"),
-        ("Global Res", gres, "Display Scale Override"),
-        ("USB Probe", "RUN [ENT]", "Measure Live Wire KB/s"),
+        ("PiB-DLSS", dlss, "CAS Edge+NoShimmer"),
+        ("FrameGen", fg, "2X Motion MidFrame"),
+        ("Global Res", gres, "Global Display Res"),
+        ("USB Probe", "RUN [ENT]", "Live Wire KB/s"),
     ]
 
     tw, th = res_dims(res_mode)
     if tw < 240:
-        arr = ps4_backdrop(tw, th).copy()
-        arr[:7, :] = (7, 22, 58)
+        arr = pibos_backdrop(tw, th).copy()
+        arr[:7, :] = PIBOS_HDR
         mc = max(10, (tw - 2) // 4)
-        draw_tiny_text(arr, 1, 1, f"PIBFETCH {snap['clock'][:5]}"[:mc], PS4_ACCENT)
+        draw_tiny_text(arr, 1, 1, f"PIBFETCH {snap['clock'][:5]}"[:mc], PIBOS_ACCENT)
         usb_s = f"USB:{snap['usb_kbps']:.0f}K/s {snap['fps']:.0f}F"
         cpu_s = f"CPU:{snap['cpu_pct']:.0f}% RAM:{snap['mem_pct']:.0f}%"
-        draw_tiny_text(arr, 1, 9, usb_s[:mc], (130, 245, 200))
-        draw_tiny_text(arr, 1, 16, cpu_s[:mc], (210, 230, 255))
+        draw_tiny_text(arr, 1, 9, usb_s[:mc], PIBOS_GLOW)
+        draw_tiny_text(arr, 1, 16, cpu_s[:mc], PIBOS_MUTED)
         top_y = 24
         for idx, (k, val, _) in enumerate(opts):
             ry = top_y + idx * 7
@@ -225,46 +230,46 @@ def render_pibfetch_screen(
                 break
             is_sel = idx == cursor
             if is_sel:
-                arr[ry : ry + 6, :] = PS4_CARD_SEL
-            draw_tiny_text(arr, 1, ry + 1, f"{'>' if is_sel else ' '}{k}:{val}"[:mc], (255, 255, 255) if is_sel else (195, 220, 250))
-        arr[th - 7 :, :] = (7, 20, 52)
-        draw_tiny_text(arr, 1, th - 6, (notice or "[ENT]SET [CLR]BK")[:mc], (255, 225, 130))
+                arr[ry : ry + 6, :] = PIBOS_CARD_SEL
+            draw_tiny_text(arr, 1, ry + 1, f"{'>' if is_sel else ' '}{k}:{val}"[:mc], (248, 255, 250) if is_sel else PIBOS_MUTED)
+        arr[th - 7 :, :] = PIBOS_HDR
+        draw_tiny_text(arr, 1, th - 6, (notice or "[ENT]SET [CLR]BK")[:mc], PIBOS_ACCENT)
         return arr
 
-    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
+    img = Image.fromarray(pibos_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
 
-    # PS4 Header + Real Clock
-    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(7, 22, 58))
-    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PS4_ACCENT, width=1)
-    d.text((8, 5), "PIBFETCH // PS4 PERF", font=FONT_LG, fill=(240, 250, 255))
-    d.text((254, 6), str(snap["clock"]), font=FONT_MD, fill=(175, 232, 255))
+    # Header + Real Clock
+    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=PIBOS_HDR)
+    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PIBOS_ACCENT, width=1)
+    d.text((8, 5), "PIBFETCH // PIBos", font=FONT_LG, fill=PIBOS_GLOW)
+    d.text((254, 6), str(snap["clock"]), font=FONT_MD, fill=PIBOS_ACCENT)
 
     # Left Fetch Card (System Telemetry)
-    d.rectangle([8, 28, 168, 128], fill=PS4_CARD, outline=PS4_BORDER)
+    d.rounded_rectangle([8, 28, 168, 128], radius=4, fill=PIBOS_CARD, outline=PIBOS_BORDER)
     _draw_pib_badge(d, 13, 33)
-    d.text((46, 33), f"{snap['host']}", font=FONT_MD, fill=(255, 255, 255))
-    d.text((46, 47), f"{snap['arch']} | UP:{snap['uptime']}", font=FONT_SM, fill=(165, 215, 255))
+    d.text((46, 33), f"{snap['host']}", font=FONT_MD, fill=(245, 255, 248))
+    d.text((46, 47), f"{snap['arch']} | UP:{snap['uptime']}", font=FONT_SM, fill=PIBOS_MUTED)
 
     t_str = f"{snap['temp_c']:.0f}C" if snap["temp_c"] is not None else "--C"
-    d.text((13, 66), f"CPU {snap['cpu_pct']:4.0f}% ({t_str})", font=FONT_SM, fill=(235, 245, 255))
-    _draw_meter_bar(d, 102, 68, 58, 7, float(snap["cpu_pct"]), (85, 225, 145) if snap["cpu_pct"] < 75 else (245, 165, 65))
+    d.text((13, 66), f"CPU {snap['cpu_pct']:4.0f}% ({t_str})", font=FONT_SM, fill=(235, 255, 244))
+    _draw_meter_bar(d, 102, 68, 58, 7, float(snap["cpu_pct"]), PIBOS_ACCENT if snap["cpu_pct"] < 75 else (245, 165, 65))
 
     mem_u, mem_t, mem_p = snap["mem_used_mb"], snap["mem_tot_mb"], snap["mem_pct"]
     mem_lbl = f"RAM {mem_u}/{mem_t}M" if mem_t else "RAM N/A"
-    d.text((13, 81), mem_lbl[:17], font=FONT_SM, fill=(235, 245, 255))
-    _draw_meter_bar(d, 102, 83, 58, 7, float(mem_p), (74, 182, 255))
+    d.text((13, 81), mem_lbl[:17], font=FONT_SM, fill=(235, 255, 244))
+    _draw_meter_bar(d, 102, 83, 58, 7, float(mem_p), (74, 210, 255))
 
-    d.text((13, 97), f"SD: {snap['disk_free_gb']:.1f}/{snap['disk_tot_gb']:.0f}GB Free", font=FONT_SM, fill=(195, 222, 255))
-    d.text((13, 111), f"NET: {snap['ip'][:17]}", font=FONT_SM, fill=(140, 245, 195) if snap["ip"] != "offline" else (245, 175, 130))
+    d.text((13, 97), f"SD: {snap['disk_free_gb']:.1f}/{snap['disk_tot_gb']:.0f}GB Free", font=FONT_SM, fill=PIBOS_MUTED)
+    d.text((13, 111), f"NET: {snap['ip'][:17]}", font=FONT_SM, fill=PIBOS_GLOW if snap["ip"] != "offline" else (245, 175, 130))
 
     # Right Telemetry Card (Live USB Bus & Enhancer Stats)
-    d.rectangle([174, 28, LCD_WIDTH - 9, 128], fill=PS4_CARD, outline=PS4_BORDER)
-    d.text((180, 33), "USB LINK TELEMETRY", font=FONT_SM, fill=PS4_ACCENT)
-    d.text((180, 48), f"Rate: {snap['usb_kbps']:5.1f} KB/s", font=FONT_MD, fill=(120, 250, 185))
-    d.text((180, 64), f"Peak: {snap['peak_kbps']:5.1f} KB/s", font=FONT_SM, fill=(205, 228, 255))
-    d.text((180, 79), f"FPS : {snap['fps']:4.1f} (FG:+{snap['gen_frames']})", font=FONT_SM, fill=(235, 245, 255))
-    d.text((180, 94), f"RTT : {snap['rtt_ms']:4.1f}ms TX:{snap['tx_ms']:4.1f}ms", font=FONT_SM, fill=(195, 220, 250))
+    d.rounded_rectangle([174, 28, LCD_WIDTH - 9, 128], radius=4, fill=PIBOS_CARD, outline=PIBOS_BORDER)
+    d.text((180, 33), "USB LINK TELEMETRY", font=FONT_SM, fill=PIBOS_ACCENT)
+    d.text((180, 48), f"Rate: {snap['usb_kbps']:5.1f} KB/s", font=FONT_MD, fill=PIBOS_GLOW)
+    d.text((180, 64), f"Peak: {snap['peak_kbps']:5.1f} KB/s", font=FONT_SM, fill=PIBOS_MUTED)
+    d.text((180, 79), f"FPS : {snap['fps']:4.1f} (FG:+{snap['gen_frames']})", font=FONT_SM, fill=(235, 255, 244))
+    d.text((180, 94), f"RTT : {snap['rtt_ms']:4.1f}ms TX:{snap['tx_ms']:4.1f}ms", font=FONT_SM, fill=PIBOS_MUTED)
     d.text((180, 109), f"DLSS: {snap['dlss_frames']} enhanced", font=FONT_SM, fill=(255, 220, 145))
 
     # Bottom Interactive Performance Toggles (PiB-DLSS + FrameGen + Global Res + USB Probe)
@@ -273,21 +278,22 @@ def render_pibfetch_screen(
     for idx, (k, val, desc) in enumerate(opts):
         ry = y0 + idx * row_h
         is_sel = idx == cursor
-        d.rectangle(
+        d.rounded_rectangle(
             [8, ry, LCD_WIDTH - 9, ry + row_h - 2],
-            fill=PS4_CARD_SEL if is_sel else PS4_CARD,
-            outline=PS4_GLOW if is_sel else PS4_BORDER,
+            radius=3,
+            fill=PIBOS_CARD_SEL if is_sel else PIBOS_CARD,
+            outline=PIBOS_GLOW if is_sel else PIBOS_BORDER,
         )
         mark = ">" if is_sel else " "
-        d.text((13, ry + 3), f"{mark} {k:<10}", font=FONT_SM, fill=(255, 255, 255))
-        val_col = (120, 250, 185) if val not in ("OFF", "AUTO") else (195, 220, 250)
-        d.text((104, ry + 3), f"< {val[:10]} >", font=FONT_SM, fill=val_col)
-        d.text((196, ry + 3), desc[:18], font=FONT_SM, fill=(175, 205, 238))
+        d.text((13, ry + 3), f"{mark} {k:<10}", font=FONT_SM, fill=(248, 255, 250))
+        val_col = PIBOS_GLOW if val not in ("OFF", "AUTO") else PIBOS_MUTED
+        d.text((98, ry + 3), f"<{val[:8]}>", font=FONT_SM, fill=val_col)
+        d.text((186, ry + 3), desc[:20], font=FONT_SM, fill=PIBOS_MUTED)
 
-    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(7, 20, 52))
-    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PS4_BORDER, width=1)
+    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=PIBOS_HDR)
+    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PIBOS_BORDER, width=1)
     foot = notice if notice else "[L/R/ENT] Toggle  [Y=] USB Burst Probe  [CLR] Back"
-    d.text((6, 222), foot[:54], font=FONT_SM, fill=(255, 230, 130) if notice else (195, 220, 250))
+    d.text((6, 222), foot[:54], font=FONT_SM, fill=(255, 230, 130) if notice else PIBOS_MUTED)
 
     arr = np.array(img, dtype=np.uint8)
     return arr if res_mode == RES_FULL else scale_array_to_res(arr, res_mode)

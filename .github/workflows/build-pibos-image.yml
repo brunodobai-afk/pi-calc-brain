@@ -1,0 +1,61 @@
+name: Build PIBos ARM64 Image
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-pibos-img:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ARM64 image builder dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-user-static binfmt-support parted e2fsprogs xz-utils curl fdisk
+
+      - name: Register QEMU binfmt_misc handlers
+        run: |
+          sudo systemctl restart systemd-binfmt || true
+          ls -la /usr/bin/qemu-aarch64-static
+
+      - name: Build & shrink PIBos-arm64-rpi3.img.xz
+        run: |
+          sudo chmod +x scripts/build_pibos_img.sh
+          sudo bash scripts/build_pibos_img.sh
+          ls -lh dist/
+          cat dist/PIBos-arm64-rpi3.img.xz.sha256
+
+      - name: Upload PIBos image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PIBos-arm64-rpi3-image
+          path: |
+            dist/PIBos-arm64-rpi3.img.xz
+            dist/PIBos-arm64-rpi3.img.xz.sha256
+          retention-days: 90
+
+      - name: Publish PIBos GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="pibos-latest"
+          fi
+          gh release delete "${TAG}" -y 2>/dev/null || true
+          gh release create "${TAG}" \
+            dist/PIBos-arm64-rpi3.img.xz \
+            dist/PIBos-arm64-rpi3.img.xz.sha256 \
+            --title "PIBos 1.0 (Matrix ARM64 - Flashable Pi 3B Image)" \
+            --notes "Bare-minimum stripped ARM64 Raspberry Pi image branded **PIBos**, with HDMI Matrix Calculator boot splash, performance/ZRAM daemons, USB launcher, Wi-Fi Settings, App Store, pibfetch, NetSurf, Ongezellig player, Freedoom (DOOM), and OpenArena preinstalled. Default login: \`pibos\` / \`pibos\`."

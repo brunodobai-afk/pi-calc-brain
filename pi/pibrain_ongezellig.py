@@ -51,8 +51,11 @@ def _media_search_dirs() -> List[str]:
     home = os.path.expanduser("~")
     return [
         os.path.join(SCRIPT_DIR, "media"),
+        "/opt/pibos/media",
+        "/boot/firmware/pibos/media",
         "/opt/pibrain/media",
         "/boot/firmware/pibrain/media",
+        os.path.join(home, "pibos_games"),
         os.path.join(home, "pi_videos"),
         os.path.join(home, "pi_games"),
     ]

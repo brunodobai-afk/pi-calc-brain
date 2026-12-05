@@ -1,0 +1,14 @@
+[Unit]
+Description=PIBos Automatic Bootfs Sync Updater
+After=local-fs.target
+Before=pibos.service pibos-splash.service
+ConditionPathIsDirectory=/boot/firmware/pibos
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/local/bin/pibos-update.sh __USER__ __GAMES_DIR__
+
+[Install]
+WantedBy=multi-user.target

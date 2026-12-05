@@ -31,12 +31,14 @@ from pibrain_ui import (
     FONT_LG,
     FONT_MD,
     FONT_SM,
-    PS4_ACCENT,
-    PS4_BORDER,
-    PS4_CARD,
-    PS4_CARD_SEL,
-    PS4_GLOW,
-    ps4_backdrop,
+    PIBOS_ACCENT,
+    PIBOS_BORDER,
+    PIBOS_CARD,
+    PIBOS_CARD_SEL,
+    PIBOS_GLOW,
+    PIBOS_HDR,
+    PIBOS_MUTED,
+    pibos_backdrop,
     run_admin_json,
     run_text_prompt,
 )
@@ -139,13 +141,13 @@ def render_wifi_screen(
     clk = current_clock_str()
     tw, th = res_dims(res_mode)
     if tw < 240:
-        arr = ps4_backdrop(tw, th).copy()
-        arr[:7, :] = (7, 22, 58)
+        arr = pibos_backdrop(tw, th).copy()
+        arr[:7, :] = PIBOS_HDR
         mc = max(10, (tw - 2) // 4)
         hdr = f"WIFI:{conn_ssid[:8] if conn_ssid else clk}"
-        draw_tiny_text(arr, 1, 1, hdr[:mc], (130, 240, 200))
+        draw_tiny_text(arr, 1, 1, hdr[:mc], PIBOS_ACCENT)
         st_ln = busy_msg if busy_msg else (f"IP:{ip_str or 'none'} PS:{ps}")
-        draw_tiny_text(arr, 1, 9, st_ln[:mc], (255, 225, 130) if busy_msg else (180, 210, 235))
+        draw_tiny_text(arr, 1, 9, st_ln[:mc], (255, 225, 130) if busy_msg else PIBOS_MUTED)
         top_y = 16
         vis = max(1, (th - top_y - 8) // 7)
         first = max(0, min(max(0, len(rows) - vis), selected - vis // 2))
@@ -157,48 +159,48 @@ def render_wifi_screen(
             ry = top_y + slot * 7
             is_sel = idx == selected
             if is_sel:
-                arr[ry : ry + 6, :] = (24, 78, 168)
+                arr[ry : ry + 6, :] = PIBOS_CARD_SEL
             prefix = "*" if r.get("in_use") else (">" if is_sel else " ")
             lbl = f"{prefix}{r['ssid']}"
-            col = (110, 250, 175) if r.get("in_use") else ((255, 255, 255) if is_sel else (200, 220, 255))
+            col = PIBOS_GLOW if r.get("in_use") else ((248, 255, 250) if is_sel else PIBOS_MUTED)
             draw_tiny_text(arr, 1, ry + 1, lbl[:mc], col)
-        arr[th - 7 :, :] = (7, 20, 52)
+        arr[th - 7 :, :] = PIBOS_HDR
         ftr = notice if notice else "[ENT]SEL [ALPHA]SCAN"
-        draw_tiny_text(arr, 1, th - 6, ftr[:mc], (250, 225, 130) if notice else (175, 210, 245))
+        draw_tiny_text(arr, 1, th - 6, ftr[:mc], (250, 225, 130) if notice else PIBOS_ACCENT)
         return arr
 
-    img = Image.fromarray(ps4_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
+    img = Image.fromarray(pibos_backdrop(LCD_WIDTH, LCD_HEIGHT).copy(), mode="RGB")
     d = ImageDraw.Draw(img)
 
-    # PS4 Top Header + Clock
-    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=(7, 22, 58))
-    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PS4_ACCENT, width=1)
-    d.text((8, 5), "PS4 NETWORK", font=FONT_LG, fill=(240, 248, 255))
+    # Header + Clock
+    d.rectangle([0, 0, LCD_WIDTH - 1, 24], fill=PIBOS_HDR)
+    d.line([0, 24, LCD_WIDTH - 1, 24], fill=PIBOS_ACCENT, width=1)
+    d.text((8, 5), "PIBos WI-FI", font=FONT_LG, fill=PIBOS_GLOW)
 
     if busy_msg:
         pill_col, pill_txt = (145, 95, 26), "BUSY..."
     elif radio == "off":
         pill_col, pill_txt = (145, 42, 42), "OFF"
     elif conn_ssid and ip_str:
-        pill_col, pill_txt = (28, 118, 72), "ONLINE"
+        pill_col, pill_txt = (24, 118, 70), "ONLINE"
     elif conn_ssid:
         pill_col, pill_txt = (128, 95, 28), "LINKING"
     else:
         pill_col, pill_txt = (90, 52, 42), "OFFLINE"
     d.rectangle([188, 4, 266, 20], fill=pill_col)
     d.text((195, 6), pill_txt[:10], font=FONT_SM, fill=(255, 255, 255))
-    d.text((274, 6), clk, font=FONT_MD, fill=(225, 242, 255))
+    d.text((274, 6), clk, font=FONT_MD, fill=PIBOS_GLOW)
 
     # Status Card
-    d.rectangle([8, 29, LCD_WIDTH - 9, 60], fill=PS4_CARD, outline=PS4_BORDER)
+    d.rounded_rectangle([8, 29, LCD_WIDTH - 9, 60], radius=4, fill=PIBOS_CARD, outline=PIBOS_BORDER)
     if busy_msg:
         d.text((14, 38), busy_msg[:44], font=FONT_MD, fill=(255, 226, 130))
     elif conn_ssid:
-        d.text((14, 32), f"SSID: {conn_ssid[:24]} ({sig}%)", font=FONT_MD, fill=(135, 245, 195))
-        d.text((14, 46), f"IP: {ip_str or 'DHCP...'}   |   PowerSave: {ps}", font=FONT_SM, fill=(195, 222, 255))
+        d.text((14, 32), f"SSID: {conn_ssid[:24]} ({sig}%)", font=FONT_MD, fill=PIBOS_ACCENT)
+        d.text((14, 46), f"IP: {ip_str or 'DHCP...'}   |   PowerSave: {ps}", font=FONT_SM, fill=PIBOS_MUTED)
     else:
         d.text((14, 32), f"Not Connected  |  Radio: {radio.upper()}", font=FONT_MD, fill=(255, 200, 150))
-        d.text((14, 46), "Select Wi-Fi below or press [ALPHA] to Rescan", font=FONT_SM, fill=(190, 215, 245))
+        d.text((14, 46), "Select Wi-Fi below or press [ALPHA] to Rescan", font=FONT_SM, fill=PIBOS_MUTED)
 
     # List rows
     list_top = 66
@@ -212,25 +214,25 @@ def render_wifi_screen(
         y1 = y0 + row_h - 3
         is_sel = idx == selected
         in_use = bool(r.get("in_use"))
-        bg = PS4_CARD_SEL if is_sel else ((16, 56, 56) if in_use else PS4_CARD)
-        outline = PS4_GLOW if is_sel else ((80, 210, 145) if in_use else PS4_BORDER)
-        d.rectangle([8, y0, LCD_WIDTH - 9, y1], fill=bg, outline=outline)
+        bg = PIBOS_CARD_SEL if is_sel else ((14, 46, 32) if in_use else PIBOS_CARD)
+        outline = PIBOS_GLOW if is_sel else (PIBOS_ACCENT if in_use else PIBOS_BORDER)
+        d.rounded_rectangle([8, y0, LCD_WIDTH - 9, y1], radius=3, fill=bg, outline=outline)
 
         if r["kind"] == "net":
             _draw_signal_bars(d, 14, y0 + 18, int(r["signal"]))
             mark = "*" if in_use else ("+" if r.get("saved") else " ")
-            d.text((34, y0 + 2), f"{mark} {r['ssid'][:22]}", font=FONT_MD, fill=(255, 255, 255))
+            d.text((34, y0 + 2), f"{mark} {r['ssid'][:22]}", font=FONT_MD, fill=(248, 255, 250))
             sec = str(r.get("security") or "OPEN").replace("WPA1 ", "")[:10]
             tag = "ACTIVE" if in_use else ("SAVED" if r.get("saved") else sec)
-            tag_col = (120, 250, 180) if in_use else ((150, 220, 255) if r.get("saved") else (195, 215, 245))
+            tag_col = PIBOS_GLOW if in_use else (PIBOS_ACCENT if r.get("saved") else PIBOS_MUTED)
             d.text((228, y0 + 6), f"{tag[:9]} {r['signal']:>2}%", font=FONT_SM, fill=tag_col)
         else:
             d.text((16, y0 + 6), r["ssid"][:36], font=FONT_MD, fill=(245, 228, 175))
 
-    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=(7, 20, 52))
-    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PS4_BORDER, width=1)
+    d.rectangle([0, 214, LCD_WIDTH - 1, 239], fill=PIBOS_HDR)
+    d.line([0, 214, LCD_WIDTH - 1, 214], fill=PIBOS_BORDER, width=1)
     foot = notice if notice else "[ENTER]Connect  [ALPHA/Y=]Scan  [DEL]Forget  [CLR]Back"
-    d.text((6, 222), foot[:54], font=FONT_SM, fill=(255, 225, 125) if notice else (175, 198, 225))
+    d.text((6, 222), foot[:54], font=FONT_SM, fill=(255, 225, 125) if notice else PIBOS_MUTED)
 
     arr = np.array(img, dtype=np.uint8)
     return arr if res_mode == RES_FULL else scale_array_to_res(arr, res_mode)

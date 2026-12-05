@@ -18,13 +18,18 @@ import sys
 import tempfile
 import urllib.request
 
-ADMIN_HELPER_DST = "/usr/local/sbin/pibrain-admin-helper"
+ADMIN_HELPER_DST = "/usr/local/sbin/pibos-admin-helper"
+LEGACY_HELPER_DST = "/usr/local/sbin/pibrain-admin-helper"
 _USER_RE = re.compile(r"^[a-z_][a-z0-9_\-]{0,31}$")
 
-STAMP_PATH = "/opt/pibrain/.tools_v32"
-WIFI_STAMP_PATH = "/opt/pibrain/.wifi_v33"
-JUST_UPDATED_PATH = "/opt/pibrain/.just_updated"
-BOOT_LOG_PATH = "/opt/pibrain/bootstrap.log"
+PIBOS_DIR = "/opt/pibos"
+LEGACY_DIR = "/opt/pibrain"
+STAMP_PATH = "/opt/pibos/.tools_v32"
+LEGACY_STAMP_PATH = "/opt/pibrain/.tools_v32"
+WIFI_STAMP_PATH = "/opt/pibos/.wifi_v33"
+MIGRATE_STAMP_PATH = "/opt/pibos/.pibos_migrated_v1"
+JUST_UPDATED_PATH = "/opt/pibos/.just_updated"
+BOOT_LOG_PATH = "/opt/pibos/bootstrap.log"
 XWRAPPER_PATH = "/etc/X11/Xwrapper.config"
 CMDLINE_PATH = "/boot/firmware/cmdline.txt"
 YTDLP_DST = "/usr/local/bin/yt-dlp"
@@ -281,8 +286,9 @@ def _ensure_admin_privileges(
         )
 
     if os.path.isdir(sudoers_dir):
-        sudo_path = os.path.join(sudoers_dir, "090-pibrain-admin")
-        sudo_line = f"{user} ALL=(root) NOPASSWD: {helper_dst}\n"
+        sudo_path = os.path.join(sudoers_dir, "090-pibos-admin")
+        allowed = helper_dst if helper_dst != ADMIN_HELPER_DST else f"{ADMIN_HELPER_DST}, {LEGACY_HELPER_DST}"
+        sudo_line = f"{user} ALL=(root) NOPASSWD: {allowed}\n"
         try:
             cur = b""
             if os.path.isfile(sudo_path):
@@ -315,29 +321,66 @@ def _ensure_admin_privileges(
     return changed
 
 
-def _sync_root_helpers() -> bool:
+def _sync_root_helpers(user: str = "pibos") -> bool:
+    boot_src = "/boot/firmware/pibos" if os.path.isdir("/boot/firmware/pibos") else "/boot/firmware/pibrain"
+    _copy_if_changed(os.path.join(boot_src, "pibos-update.sh"), "/usr/local/bin/pibos-update.sh", 0o755)
     _copy_if_changed("/boot/firmware/pibrain/pibrain-update.sh", "/usr/local/bin/pibrain-update.sh", 0o755)
-    src_helper = "/opt/pibrain/pibrain_admin_helper.py"
+
+    for src_sh, dst_sh in (
+        ("pibos_perf_daemon.sh", "/usr/local/sbin/pibos-perf-daemon.sh"),
+        ("pibos_zram.sh", "/usr/local/sbin/pibos-zram.sh"),
+    ):
+        cand = os.path.join(PIBOS_DIR, src_sh)
+        if not os.path.isfile(cand):
+            cand = os.path.join(boot_src, src_sh)
+        _copy_if_changed(cand, dst_sh, 0o755)
+
+    src_helper = os.path.join(PIBOS_DIR, "pibrain_admin_helper.py")
     if not os.path.isfile(src_helper):
-        src_helper = "/boot/firmware/pibrain/pibrain_admin_helper.py"
+        src_helper = os.path.join(LEGACY_DIR, "pibrain_admin_helper.py")
+    if not os.path.isfile(src_helper):
+        src_helper = os.path.join(boot_src, "pibrain_admin_helper.py")
     _copy_if_changed(src_helper, ADMIN_HELPER_DST, 0o755)
+    _copy_if_changed(src_helper, LEGACY_HELPER_DST, 0o755)
 
     changed = False
-    changed |= _write_if_changed("/etc/modprobe.d/pibrain-brcmfmac.conf", BRCMFMAC_MODPROBE_CONF, 0o644)
+    changed |= _write_if_changed("/etc/modprobe.d/pibos-brcmfmac.conf", BRCMFMAC_MODPROBE_CONF, 0o644)
     changed |= _ensure_cmdline_flags(
-        ("brcmfmac.roamoff=1", "brcmfmac.feature_disable=0x82000", "video=HDMI-A-1:640x480@60D")
+        (
+            "cloud-init=disabled",
+            "logo.nologo",
+            "quiet",
+            "splash",
+            "vt.global_cursor_default=0",
+            "loglevel=3",
+            "brcmfmac.roamoff=1",
+            "brcmfmac.feature_disable=0x82000",
+            "video=HDMI-A-1:640x480@60D",
+        )
     )
     if os.path.isdir("/etc/NetworkManager/conf.d"):
         changed |= _write_if_changed(
-            "/etc/NetworkManager/conf.d/pibrain-wifi-powersave-off.conf", NM_WIFI_CONF, 0o644
+            "/etc/NetworkManager/conf.d/pibos-wifi-powersave-off.conf", NM_WIFI_CONF, 0o644
         )
         changed |= _write_if_changed(
-            "/etc/NetworkManager/dispatcher.d/99-pibrain-wifi", NM_DISPATCHER_SCRIPT, 0o755
+            "/etc/NetworkManager/dispatcher.d/99-pibos-wifi", NM_DISPATCHER_SCRIPT, 0o755
         )
     _ensure_gai_ipv4_first()
     changed |= _write_if_changed("/usr/local/sbin/pibrain-wifi-keepalive.sh", KEEPALIVE_SCRIPT, 0o755)
     changed |= _write_if_changed("/etc/systemd/system/pibrain-wifi-keepalive.service", KEEPALIVE_SERVICE, 0o644)
     changed |= _write_if_changed("/etc/systemd/system/pibrain-wifi-keepalive.timer", KEEPALIVE_TIMER, 0o644)
+
+    # Sync PIBos service units cleanly
+    games_dir = f"/home/{user}/pibos_games" if _USER_RE.fullmatch(user) else "/home/pibos/pibos_games"
+    for uname in ("pibos.service", "pibos-update.service", "pibos-splash.service", "pibos-perf.service", "pibos-zram.service"):
+        usrc = os.path.join(boot_src, uname)
+        if os.path.isfile(usrc):
+            try:
+                with open(usrc, "r", encoding="utf-8", errors="ignore") as uf:
+                    txt = uf.read().replace("__USER__", user).replace("__GAMES_DIR__", games_dir)
+                changed |= _write_if_changed(f"/etc/systemd/system/{uname}", txt, 0o644)
+            except OSError:
+                pass
 
     iw_bin = shutil.which("iw")
     if iw_bin:
@@ -345,9 +388,9 @@ def _sync_root_helpers() -> bool:
     return changed
 
 
-def apply_wifi_fix() -> None:
+def apply_wifi_fix(user: str = "pibos") -> None:
     """Applies live Wi-Fi stability rules cleanly in background without blocking USB boot."""
-    _sync_root_helpers()
+    _sync_root_helpers(user)
     _run_quiet(["rfkill", "unblock", "wifi"], timeout=2.0)
     _run_quiet(["iw", "dev", "wlan0", "set", "power_save", "off"], timeout=2.0)
     _run_quiet(["systemctl", "daemon-reload"], timeout=8.0)
@@ -386,13 +429,119 @@ def apply_wifi_fix() -> None:
     _write_if_changed(WIFI_STAMP_PATH, "ok\n", 0o644)
 
 
+def migrate_to_pibos(user: str) -> None:
+    """One-time live Boot-1 migration: copy payload to /opt/pibos, enable daemons, strip bloat."""
+    if not _USER_RE.fullmatch(user):
+        user = "pibos"
+    home_dir = os.path.expanduser(f"~{user}")
+    games_dir = os.path.join(home_dir, "pibos_games")
+    old_games = os.path.join(home_dir, "pi_games")
+    os.makedirs(PIBOS_DIR, exist_ok=True)
+    os.makedirs(games_dir, exist_ok=True)
+    if os.path.isdir(old_games) and not os.path.islink(old_games):
+        for name in os.listdir(old_games):
+            src = os.path.join(old_games, name)
+            dst = os.path.join(games_dir, name)
+            if not os.path.exists(dst):
+                try:
+                    if os.path.isdir(src):
+                        shutil.copytree(src, dst)
+                    else:
+                        shutil.copy2(src, dst)
+                except OSError:
+                    pass
+    _run_quiet(["chown", "-R", f"{user}:{user}", games_dir, PIBOS_DIR], timeout=10.0)
+
+    upd_bin = "/usr/local/bin/pibos-update.sh"
+    if os.path.isfile(upd_bin):
+        _run_quiet([upd_bin, user, games_dir], timeout=40.0)
+
+    _sync_root_helpers(user)
+    _run_quiet(["systemctl", "daemon-reload"], timeout=8.0)
+    _run_quiet(
+        [
+            "systemctl",
+            "enable",
+            "pibos.service",
+            "pibos-update.service",
+            "pibos-splash.service",
+            "pibos-perf.service",
+            "pibos-zram.service",
+        ],
+        timeout=10.0,
+    )
+    _run_quiet(["systemctl", "disable", "pibrain.service", "pibrain-update.service"], timeout=6.0)
+    _run_quiet(["systemctl", "start", "pibos-zram.service", "pibos-perf.service"], timeout=15.0)
+
+    strip_sh = os.path.join(PIBOS_DIR, "pibos_strip.sh")
+    if os.path.isfile(strip_sh):
+        try:
+            subprocess.run(["bash", strip_sh], timeout=240, check=False)
+        except Exception as exc:
+            _log(f"pibos_strip warning: {exc}")
+
+    # Install Freedoom + OpenArena if absent and online
+    if _wait_network(timeout_s=12):
+        env = os.environ.copy()
+        env["DEBIAN_FRONTEND"] = "noninteractive"
+        need_pkgs = []
+        if shutil.which("chocolate-doom") is None:
+            need_pkgs.extend(["chocolate-doom", "freedoom"])
+        if shutil.which("openarena") is None:
+            need_pkgs.append("openarena")
+        if shutil.which("netsurf-gtk") is None:
+            need_pkgs.append("netsurf-gtk")
+        if need_pkgs:
+            subprocess.run(
+                ["apt-get", "update"],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            subprocess.run(
+                ["apt-get", "install", "-y", "--no-install-recommends", *need_pkgs],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        boot_src = "/boot/firmware/pibos" if os.path.isdir("/boot/firmware/pibos") else "/boot/firmware/pibrain"
+        for gsh in ("Freedoom_3D.sh", "OpenArena_3D.sh"):
+            gsrc = os.path.join(boot_src, "drop_games", gsh)
+            gdst = os.path.join(games_dir, gsh)
+            if os.path.isfile(gsrc) and not os.path.isfile(gdst):
+                _copy_if_changed(gsrc, gdst, 0o755)
+        _run_quiet(["chown", "-R", f"{user}:{user}", games_dir], timeout=6.0)
+        _run_quiet(["apt-get", "clean"], timeout=10.0)
+
+    _write_if_changed(MIGRATE_STAMP_PATH, "ok\n", 0o644)
+    _log("PIBos migration complete!")
+
+
 def enqueue(user: str) -> None:
     """Fast root pre-start check (<50ms): ensure perms and spawn background setup if needed."""
     _run_quiet(["usermod", "-aG", "dialout,input,audio,video,render,tty,netdev", user], timeout=2.0)
     if os.path.isdir("/etc/X11") and not _xwrapper_ok():
         _ensure_xwrapper()
-    wifi_changed = _sync_root_helpers()
+    wifi_changed = _sync_root_helpers(user)
     _ensure_admin_privileges(user)
+
+    # Ensure PIBos drop-in perf daemons are live cleanly
+    if not os.path.exists(MIGRATE_STAMP_PATH) and shutil.which("systemd-run"):
+        _run_quiet(
+            [
+                "systemd-run",
+                "--no-block",
+                "--collect",
+                "--unit=pibos-os-migrate",
+                sys.executable,
+                os.path.abspath(__file__),
+                "--migrate-pibos",
+                user,
+            ],
+            timeout=3.0,
+        )
 
     if (wifi_changed or not os.path.exists(WIFI_STAMP_PATH)) and shutil.which("systemd-run"):
         _run_quiet(
@@ -408,7 +557,7 @@ def enqueue(user: str) -> None:
             timeout=3.0,
         )
 
-    if os.path.exists(STAMP_PATH) and _tools_ready():
+    if (os.path.exists(STAMP_PATH) or os.path.exists(LEGACY_STAMP_PATH)) and _tools_ready():
         return
 
     if shutil.which("systemd-run"):
@@ -491,14 +640,16 @@ def install_all(user: str) -> None:
 
     if _tools_ready():
         try:
-            with open(STAMP_PATH, "w", encoding="utf-8") as fp:
-                fp.write("ok\n")
+            for spath in (STAMP_PATH, LEGACY_STAMP_PATH):
+                os.makedirs(os.path.dirname(spath), exist_ok=True)
+                with open(spath, "w", encoding="utf-8") as fp:
+                    fp.write("ok\n")
             with open(JUST_UPDATED_PATH, "w", encoding="utf-8") as fp:
                 fp.write("1\n")
-            subprocess.run(["chown", "-R", f"{user}:{user}", "/opt/pibrain"], check=False)
+            subprocess.run(["chown", "-R", f"{user}:{user}", PIBOS_DIR], check=False)
         except OSError:
             pass
-        _log("All v2.8 tools ready!")
+        _log("All PIBos tools ready!")
 
 
 def main() -> None:
@@ -506,11 +657,14 @@ def main() -> None:
     parser.add_argument("--enqueue", metavar="USER", help="Fast pre-start trigger")
     parser.add_argument("--install", metavar="USER", help="Run background install as root")
     parser.add_argument("--wifi-fix", action="store_true", help="Apply Wi-Fi stability rules as root")
+    parser.add_argument("--migrate-pibos", metavar="USER", help="Migrate & strip OS to PIBos as root")
     args = parser.parse_args()
     if args.enqueue:
         enqueue(args.enqueue)
     elif args.install:
         install_all(args.install)
+    elif args.migrate_pibos:
+        migrate_to_pibos(args.migrate_pibos)
     elif args.wifi_fix:
         apply_wifi_fix()
 
