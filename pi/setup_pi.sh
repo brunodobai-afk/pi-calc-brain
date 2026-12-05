@@ -72,9 +72,12 @@ if [[ -f /boot/firmware/cmdline.txt ]]; then
 fi
 printf 'options brcmfmac roamoff=1 feature_disable=0x82000\n' | sudo tee /etc/modprobe.d/pibrain-brcmfmac.conf >/dev/null || true
 
-sudo mkdir -p "${INSTALL_DIR}/games"
+sudo mkdir -p "${INSTALL_DIR}/games" "${INSTALL_DIR}/media"
 sudo cp -f "${SRC_DIR}/"*.py "${INSTALL_DIR}/"
 sudo cp -f "${SRC_DIR}/games/"* "${INSTALL_DIR}/games/"
+if compgen -G "${SRC_DIR}/media/*" >/dev/null; then
+  sudo cp -f "${SRC_DIR}/media/"* "${INSTALL_DIR}/media/"
+fi
 sudo touch "${INSTALL_DIR}/.just_updated"
 sudo chown -R "${TARGET_USER}:${TARGET_USER}" "${INSTALL_DIR}"
 

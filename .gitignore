@@ -2,6 +2,10 @@ __pycache__/
 *.py[cod]
 *$py.class
 calc_client/obj/
+pi/media/
+*.mp4
+*.mkv
+*.srt
 *.bak
 .DS_Store
 Thumbs.db

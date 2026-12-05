@@ -12,6 +12,7 @@ Features:
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import platform
@@ -25,7 +26,7 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -517,7 +518,11 @@ def _resolve_archive_mp4(identifier: str) -> Tuple[Optional[str], int, str]:
 def resolve_stream_url(
     item: VideoItem, ytdlp: Optional[str]
 ) -> Tuple[Optional[str], int, str]:
-    """Resolve a direct low-res progressive stream URL for YouTube or Archive.org."""
+    """Resolve a direct low-res progressive stream URL for Local MP4, YouTube, or Archive.org."""
+    if item.provider == "LOCAL" or (item.video_id and os.path.isfile(item.video_id)):
+        if os.path.isfile(item.video_id):
+            return item.video_id, item.duration_s, ""
+        return None, 0, "Local video file not found."
     if item.provider == "ARCHIVE":
         return _resolve_archive_mp4(item.video_id)
 
@@ -554,10 +559,18 @@ def resolve_stream_url(
     return None, 0, "Stream blocked by YouTube (try Archive picks!)"
 
 
-def build_ffmpeg_command(ffmpeg_bin: str, stream_url: str, width: int, height: int, start_s: float) -> List[str]:
+def build_ffmpeg_command(
+    ffmpeg_bin: str,
+    stream_url: str,
+    width: int,
+    height: int,
+    start_s: float,
+    target_fps: int = 24,
+) -> List[str]:
+    fps_val = max(1, int(target_fps))
     vf = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=24"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,fps={fps_val}"
     )
     cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "nobuffer", "-flags", "low_delay"]
     if "://" in stream_url:
@@ -566,6 +579,116 @@ def build_ffmpeg_command(ffmpeg_bin: str, stream_url: str, width: int, height: i
         cmd.extend(["-ss", f"{start_s:.2f}"])
     cmd.extend(["-re", "-i", stream_url, "-an", "-sn", "-dn", "-vf", vf, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
     return cmd
+
+
+def _find_ffplay() -> Optional[str]:
+    for cand in (
+        shutil.which("ffplay"),
+        "/usr/bin/ffplay",
+        "/usr/local/bin/ffplay",
+    ):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def _start_audio_pipeline(
+    ffmpeg_bin: str, stream_url: str, start_s: float
+) -> List[subprocess.Popen[bytes]]:
+    """Best-effort non-blocking audio playback (ALSA/Pulse/ffplay); silently no-ops if unavailable."""
+    ffplay_bin = _find_ffplay()
+    if ffplay_bin:
+        cmd = [ffplay_bin, "-nodisp", "-autoexit", "-loglevel", "quiet", "-vn", "-sn"]
+        if start_s > 0.5:
+            cmd.extend(["-ss", f"{start_s:.2f}"])
+        cmd.append(stream_url)
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return [p]
+        except OSError:
+            pass
+
+    aplay_bin = shutil.which("aplay")
+    pw_play = shutil.which("pw-play")
+    player = pw_play or aplay_bin
+    if not player:
+        return []
+
+    ff_cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "quiet", "-nostdin"]
+    if start_s > 0.5:
+        ff_cmd.extend(["-ss", f"{start_s:.2f}"])
+    ff_cmd.extend(["-i", stream_url, "-vn", "-sn", "-dn", "-f", "wav", "-ar", "44100", "-ac", "2", "pipe:1"])
+    play_cmd = [player, "-"] if player == pw_play else [player, "-q", "-t", "wav", "-"]
+    try:
+        dec = subprocess.Popen(ff_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        sink = subprocess.Popen(play_cmd, stdin=dec.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if dec.stdout is not None:
+            dec.stdout.close()
+        return [sink, dec]
+    except OSError:
+        return []
+
+
+def _stop_procs(procs: List[subprocess.Popen[bytes]]) -> None:
+    for p in procs:
+        try:
+            if p.poll() is None:
+                p.terminate()
+                p.wait(timeout=0.5)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+
+
+def _lookup_subtitle(
+    pos_s: float,
+    starts: List[float],
+    events: Sequence[Tuple[float, float, str]],
+) -> str:
+    if not starts:
+        return ""
+    idx = bisect.bisect_right(starts, pos_s) - 1
+    if idx < 0:
+        return ""
+    st, en, txt = events[idx]
+    if st <= pos_s <= en:
+        return txt
+    return ""
+
+
+def _draw_video_subtitles(rgb: np.ndarray, text: str) -> None:
+    if not text:
+        return
+    h, w, _ = rgb.shape
+    if w < 120:
+        mc = max(8, (w - 2) // 4)
+        lines = textwrap.wrap(text.replace("\n", " "), width=mc)[:2]
+        if not lines:
+            return
+        bh = len(lines) * 6 + 2
+        y0 = max(0, h - bh - 4)
+        rgb[y0 : min(h, y0 + bh), :] = (10, 12, 18)
+        for li, ln in enumerate(lines):
+            draw_tiny_text(rgb, 1, y0 + 1 + li * 6, ln, (255, 240, 140))
+        return
+
+    img = Image.fromarray(rgb, mode="RGB")
+    d = ImageDraw.Draw(img)
+    font = FONT_MD if w >= 240 else FONT_SM
+    max_chars = max(18, (w - 14) // (7 if w >= 240 else 6))
+    lines = textwrap.wrap(text.replace("\n", " "), width=max_chars)[:2]
+    if not lines:
+        return
+    line_h = 13 if w >= 240 else 10
+    box_h = len(lines) * line_h + 4
+    y0 = max(4, h - box_h - (22 if h >= 144 else 14))
+    d.rectangle([4, y0, w - 5, y0 + box_h], fill=(8, 10, 16))
+    for li, ln in enumerate(lines):
+        ly = y0 + 2 + li * line_h
+        d.text((8, ly), ln, font=font, fill=(255, 244, 150))
+    np.copyto(rgb, np.asarray(img, dtype=np.uint8))
 
 
 def _res_dims(res_mode: str) -> Tuple[int, int]:
@@ -619,11 +742,17 @@ def play_video_stream(
     item: VideoItem,
     ytdlp: Optional[str],
     ffmpeg_bin: str,
+    default_res: str = RES_FIVE,
+    target_fps: int = 24,
+    initial_seek_s: float = 0.0,
+    subtitle_events: Optional[Sequence[Tuple[float, float, str]]] = None,
+    show_subs: bool = False,
+    enable_audio: bool = False,
 ) -> None:
     _draw_status(
         link,
         "Loading Video...",
-        [item.title[:40], f"Source: {item.provider} ({item.channel[:24]})", "", "Resolving direct stream..."],
+        [item.title[:40], f"Source: {item.provider} ({item.channel[:24]})", "", "Opening media stream..."],
         wait_key=False,
     )
     stream_url, resolved_dur, err = resolve_stream_url(item, ytdlp)
@@ -633,18 +762,23 @@ def play_video_stream(
     if resolved_dur > 0:
         item.duration_s = resolved_dur
 
+    sub_list = list(subtitle_events or ())
+    sub_starts = [float(s[0]) for s in sub_list]
+
     res_cycle = tuple(reversed(RES_ORDER))
-    res_mode = effective_res_mode(link, RES_FIVE)
+    res_mode = effective_res_mode(link, default_res)
     res_idx = res_cycle.index(res_mode) if res_mode in res_cycle else 0
     res_mode = res_cycle[res_idx]
     use_dither = False
+    use_subs = bool(show_subs and sub_list)
     pal_session = AdaptivePaletteSession()
     paused = False
-    play_pos_s = 0.0
+    play_pos_s = max(0.0, float(initial_seek_s))
     osd_until = time.monotonic() + 3.0
     notice = ""
 
     proc: Optional[subprocess.Popen[bytes]] = None
+    audio_procs: List[subprocess.Popen[bytes]] = []
     reader_stop = threading.Event()
     reader_thread: Optional[threading.Thread] = None
     lock = threading.Lock()
@@ -657,8 +791,9 @@ def play_video_stream(
         "last_raw": None,
         "eof": False,
         "start_t": time.monotonic(),
-        "base_s": 0.0,
+        "base_s": play_pos_s,
         "dither": use_dither,
+        "subs": use_subs,
         "osd_until": osd_until,
         "notice": notice,
         "fps": 0.0,
@@ -666,8 +801,10 @@ def play_video_stream(
     last_frame_rgb: Optional[np.ndarray] = None
 
     def stop_ffmpeg() -> None:
-        nonlocal proc, reader_thread
+        nonlocal proc, audio_procs, reader_thread
         reader_stop.set()
+        _stop_procs(audio_procs)
+        audio_procs = []
         if proc is not None:
             try:
                 proc.terminate()
@@ -683,11 +820,11 @@ def play_video_stream(
             reader_thread = None
 
     def start_ffmpeg(seek_s: float, mode_str: str) -> None:
-        nonlocal proc, reader_thread
+        nonlocal proc, audio_procs, reader_thread
         stop_ffmpeg()
         w, h = _res_dims(mode_str)
         frame_bytes = w * h * 3
-        cmd = build_ffmpeg_command(ffmpeg_bin, stream_url, w, h, seek_s)
+        cmd = build_ffmpeg_command(ffmpeg_bin, stream_url, w, h, seek_s, target_fps=target_fps)
         reader_stop.clear()
         frame_ready.clear()
         with lock:
@@ -703,8 +840,10 @@ def play_video_stream(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            bufsize=frame_bytes * 2,
+            bufsize=frame_bytes * 4,
         )
+        if enable_audio:
+            audio_procs = _start_audio_pipeline(ffmpeg_bin, stream_url, seek_s)
 
         def _read_exact(stream, nbytes: int) -> Optional[bytes]:
             chunks = []
@@ -722,6 +861,8 @@ def play_video_stream(
             worker_pal = AdaptivePaletteSession()
             worker_pal.epoch = link.session_epoch
             first_frame = True
+            prev_composed: Optional[np.ndarray] = None
+            prev_dith: Optional[bool] = None
             while not reader_stop.is_set():
                 buf = _read_exact(p.stdout, nbytes)
                 if not buf:
@@ -736,11 +877,25 @@ def play_video_stream(
                     osd_u = float(shared["osd_until"])
                     note_r = str(shared["notice"])
                     dith_r = bool(shared["dither"])
+                    subs_r = bool(shared["subs"])
                     fps_r = float(shared["fps"])
                 frame = raw_arr
-                if now_r < osd_u:
+                sub_txt = _lookup_subtitle(pos_r, sub_starts, sub_list) if subs_r and sub_list else ""
+                if sub_txt or now_r < osd_u:
                     frame = raw_arr.copy()
-                    _draw_video_osd(frame, pos_r, item.duration_s, False, rm, dith_r, fps_r, note_r)
+                    if sub_txt:
+                        _draw_video_subtitles(frame, sub_txt)
+                    if now_r < osd_u:
+                        _draw_video_osd(frame, pos_r, item.duration_s, False, rm, dith_r, fps_r, note_r)
+                if (
+                    not first_frame
+                    and prev_composed is not None
+                    and prev_dith == dith_r
+                    and np.array_equal(frame, prev_composed)
+                ):
+                    continue
+                prev_composed = frame if frame is not raw_arr else raw_arr.copy()
+                prev_dith = dith_r
                 indexed, new_pal = worker_pal.quantize(frame, dither=dith_r, force_fresh=first_frame)
                 first_frame = False
                 if new_pal is not None:
@@ -760,7 +915,7 @@ def play_video_stream(
         reader_thread.start()
 
     try:
-        start_ffmpeg(0.0, res_mode)
+        start_ffmpeg(play_pos_s, res_mode)
         force_next = True
 
         while link.connected:
@@ -769,9 +924,10 @@ def play_video_stream(
             if paused:
                 link.poll_input()
             else:
-                got = frame_ready.wait(timeout=0.020)
+                got = frame_ready.wait(timeout=0.012)
                 with lock:
                     shared["dither"] = use_dither
+                    shared["subs"] = use_subs
                     shared["osd_until"] = osd_until
                     shared["notice"] = notice
                     shared["fps"] = link.fps
@@ -819,6 +975,8 @@ def play_video_stream(
                     stop_ffmpeg()
                     if last_frame_rgb is not None:
                         rgb = last_frame_rgb.copy()
+                        if use_subs and sub_list:
+                            _draw_video_subtitles(rgb, _lookup_subtitle(play_pos_s, sub_starts, sub_list))
                         _draw_video_osd(
                             rgb, play_pos_s, item.duration_s,
                             True, res_mode, use_dither, link.fps, notice,
@@ -860,6 +1018,12 @@ def play_video_stream(
                 osd_until = now + 2.5
                 if not paused:
                     start_ffmpeg(play_pos_s, res_mode)
+                force_next = True
+
+            elif kp.debounced_press("COS", 0.18, now) and sub_list:
+                use_subs = not use_subs
+                notice = f"SUBS {'ON' if use_subs else 'OFF'}"
+                osd_until = now + 2.0
                 force_next = True
 
             elif kp.debounced_press("TAN", 0.18, now):

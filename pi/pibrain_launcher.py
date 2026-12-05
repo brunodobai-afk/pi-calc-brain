@@ -201,6 +201,14 @@ def scan_games(user_games_dir: str) -> List[GameEntry]:
     )
     entries.append(
         GameEntry(
+            title="Ongezellig (320x240)",
+            kind="ongezellig",
+            path="",
+            subtitle="Full Series (60F + Subs)",
+        )
+    )
+    entries.append(
+        GameEntry(
             title="Linux X11 Desktop",
             kind="desktop",
             path="",
@@ -585,6 +593,17 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
             run_youtube_app(link)
         except Exception as exc:
             show_message_screen(link, "YouTube Error", [str(exc), "", "Press [CLEAR] to go back."])
+        link.prev_frame = None
+        return
+
+    if entry.kind == "ongezellig":
+        try:
+            from pibrain_ongezellig import run_ongezellig_menu
+
+            link.prev_frame = None
+            run_ongezellig_menu(link)
+        except Exception as exc:
+            show_message_screen(link, "Ongezellig Error", [str(exc), "", "Press [CLEAR] to go back."])
         link.prev_frame = None
         return
 

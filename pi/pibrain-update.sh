@@ -23,6 +23,7 @@ NEW_HASH="$(
     sha256sum "${SRC_DIR}/pibrain-update.sh" 2>/dev/null || true
     sha256sum "${SRC_DIR}/games/"* 2>/dev/null || true
     sha256sum "${SRC_DIR}/drop_games/"* 2>/dev/null || true
+    stat -c '%n:%s:%Y' "${SRC_DIR}/media/"* 2>/dev/null || true
   } | sha256sum | awk '{print $1}'
 )"
 
@@ -48,6 +49,16 @@ mkdir -p "${INSTALL_DIR}/games" "${GAMES_DIR}"
 cp -f "${SRC_DIR}"/*.py "${INSTALL_DIR}/"
 if compgen -G "${SRC_DIR}/games/*" >/dev/null; then
   cp -f "${SRC_DIR}/games/"* "${INSTALL_DIR}/games/"
+fi
+if compgen -G "${SRC_DIR}/media/*" >/dev/null; then
+  mkdir -p "${INSTALL_DIR}/media"
+  for mfile in "${SRC_DIR}/media/"*; do
+    mbase="$(basename "${mfile}")"
+    [[ "${mbase}" == .* ]] && continue
+    if [[ ! -f "${INSTALL_DIR}/media/${mbase}" ]] || ! cmp -s "${mfile}" "${INSTALL_DIR}/media/${mbase}"; then
+      cp -f "${mfile}" "${INSTALL_DIR}/media/${mbase}"
+    fi
+  done
 fi
 touch "${INSTALL_DIR}/.just_updated"
 chown -R "${TARGET_USER}:${TARGET_USER}" "${INSTALL_DIR}"
