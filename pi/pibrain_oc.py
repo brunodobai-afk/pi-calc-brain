@@ -103,6 +103,7 @@ def render_oc_screen(
     preset_lbl = OC_PRESETS[p_idx][0] if p_idx >= 0 else "Custom"
     clk = current_clock_str(with_seconds=True)
     arm_live = int(live.get("arm_mhz") or 0)
+    arm_max = int(live.get("arm_max_mhz") or cfg.get("arm_freq") or 1200)
     core_live = int(live.get("core_mhz") or 0)
     volts = str(live.get("volts") or "1.20V")
     throt_lbl, throt_col = _decode_throttled(str(live.get("throttled") or "0x0"))
@@ -176,9 +177,10 @@ def render_oc_screen(
 
     # Telemetry Card
     d.rounded_rectangle([8, 28, LCD_WIDTH - 9, 76], radius=4, fill=PIBOS_CARD, outline=PIBOS_BORDER)
+    arm_txt = f"{arm_live}->{arm_max}" if arm_live else f"{arm_max}"
     d.text(
         (14, 33),
-        f"LIVE ARM:{arm_live or '--'}MHz  CORE:{core_live or '--'}MHz  {volts}",
+        f"ARM:{arm_txt}MHz  CORE:{core_live or '--'}M  {volts}",
         font=FONT_MD,
         fill=PIBOS_GLOW,
     )

@@ -458,7 +458,10 @@ def update_config_overclock_text(cur_text: str, params: Dict[str, Any]) -> Dict[
             ]
         )
         if sdram >= 525:
+            cleaned.append("over_voltage_sdram=2")
             cleaned.append("sdram_schmoo=0x02000020")
+        elif sdram >= 500:
+            cleaned.append("over_voltage_sdram=1")
         cleaned.append(_OC_END)
 
     new_text = "\n".join(cleaned) + "\n"
@@ -514,6 +517,18 @@ def cmd_oc_status() -> Dict[str, Any]:
                 arm_cur = int(fp.read().strip()) // 1000
         except Exception:
             pass
+    arm_max = 0
+    if os.path.isfile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq"):
+        try:
+            with open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq", "r", encoding="utf-8") as fp:
+                arm_max = int(fp.read().strip()) // 1000
+        except Exception:
+            pass
+    if arm_max == 0:
+        gc_raw = _read_vcgencmd_str("get_config arm_freq")
+        gc_m = re.search(r"=(\d+)", gc_raw)
+        if gc_m:
+            arm_max = int(gc_m.group(1))
     core_cur = _read_vcgencmd_mhz("core")
     volt_raw = _read_vcgencmd_str("measure_volts core")
     volt_m = re.search(r"=([\d.]+V)", volt_raw)
@@ -527,6 +542,7 @@ def cmd_oc_status() -> Dict[str, Any]:
         "config": cfg,
         "live": {
             "arm_mhz": arm_cur,
+            "arm_max_mhz": arm_max or cfg["arm_freq"],
             "core_mhz": core_cur,
             "volts": volt_m.group(1) if volt_m else "1.20V",
             "throttled": throt_hex,
