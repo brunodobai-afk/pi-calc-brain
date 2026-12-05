@@ -31,7 +31,7 @@ cleanup() {
   if [[ -f "${WORK_DIR}/resolv.conf.bak" && -d "${MNT}/etc" ]]; then
     mv -f "${WORK_DIR}/resolv.conf.bak" "${MNT}/etc/resolv.conf" 2>/dev/null || true
   fi
-  rm -f "${MNT}/usr/sbin/policy-rc.d" "${MNT}/usr/bin/qemu-aarch64-static" 2>/dev/null || true
+  rm -f "${MNT}/usr/sbin/policy-rc.d" "${MNT}/usr/bin/qemu-aarch64-static" "${MNT}/usr/bin/qemu-aarch64" 2>/dev/null || true
   for sub in dev/pts dev proc sys; do
     mountpoint -q "${MNT}/${sub}" && umount -lf "${MNT}/${sub}" 2>/dev/null || true
   done
@@ -45,12 +45,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for cmd in curl xz parted losetup e2fsck resize2fs sfdisk truncate qemu-aarch64-static chroot; do
+for cmd in curl xz parted losetup e2fsck resize2fs sfdisk truncate chroot; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "ERROR: Missing required tool '${cmd}'" >&2
     exit 1
   fi
 done
+
+QEMU_BIN="$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)"
+if [[ -z "${QEMU_BIN}" ]]; then
+  echo "ERROR: Missing qemu-aarch64-static or qemu-aarch64" >&2
+  exit 1
+fi
 
 # 1. Fetch official Raspberry Pi OS Lite arm64 image
 if [[ -n "${BASE_IMG_XZ:-}" && -f "${BASE_IMG_XZ}" ]]; then
@@ -87,8 +93,12 @@ mount --bind /dev/pts "${MNT}/dev/pts"
 mount --bind /proc "${MNT}/proc"
 mount --bind /sys "${MNT}/sys"
 
-cp -f "$(command -v qemu-aarch64-static)" "${MNT}/usr/bin/qemu-aarch64-static"
-chmod +x "${MNT}/usr/bin/qemu-aarch64-static"
+QEMU_NAME="$(basename "${QEMU_BIN}")"
+cp -f "${QEMU_BIN}" "${MNT}/usr/bin/${QEMU_NAME}"
+chmod +x "${MNT}/usr/bin/${QEMU_NAME}"
+if [[ "${QEMU_NAME}" != "qemu-aarch64-static" ]]; then
+  ln -sf "${QEMU_NAME}" "${MNT}/usr/bin/qemu-aarch64-static"
+fi
 
 # Avoid daemon starts during chroot package installation
 cat <<'EOF' > "${MNT}/usr/sbin/policy-rc.d"
@@ -140,7 +150,13 @@ touch "${MNT}${BOOT_REL}/ssh"
 
 # 4. Run ARM64 chroot installation + strip + rebrand
 echo "[4/7] Installing bare-minimum PIBos + DOOM + OpenArena inside ARM64 chroot..."
-chroot "${MNT}" /usr/bin/qemu-aarch64-static /bin/bash -euo pipefail <<CHROOT_EOF
+CHROOT_SHELL="/bin/bash"
+if grep -q "flags:.*F" /proc/sys/fs/binfmt_misc/qemu-aarch64* 2>/dev/null; then
+  CHROOT_EXEC=("chroot" "${MNT}" "/bin/bash" "-euo" "pipefail")
+else
+  CHROOT_EXEC=("chroot" "${MNT}" "/usr/bin/${QEMU_NAME}" "/bin/bash" "-euo" "pipefail")
+fi
+"${CHROOT_EXEC[@]}" <<CHROOT_EOF
 export DEBIAN_FRONTEND=noninteractive
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games"
 
@@ -247,7 +263,7 @@ echo "[5/7] Cleaning chroot & unmounting partitions..."
 if [[ -f "${WORK_DIR}/resolv.conf.bak" ]]; then
   mv -f "${WORK_DIR}/resolv.conf.bak" "${MNT}/etc/resolv.conf"
 fi
-rm -f "${MNT}/usr/sbin/policy-rc.d" "${MNT}/usr/bin/qemu-aarch64-static"
+rm -f "${MNT}/usr/sbin/policy-rc.d" "${MNT}/usr/bin/qemu-aarch64-static" "${MNT}/usr/bin/qemu-aarch64"
 sync
 for sub in dev/pts dev proc sys; do
   mountpoint -q "${MNT}/${sub}" && umount "${MNT}/${sub}"
@@ -271,7 +287,7 @@ LOOP=""
 P2_START="$(parted -ms "${WORK_IMG}" unit s print | awk -F: '$1=="2"{gsub(/s/,"",$2); print $2}')"
 EXT4_BYTES=$(( TARGET_BLOCKS * 4096 ))
 P2_SECTORS=$(( (EXT4_BYTES / 512) + 8192 ))
-echo ",${P2_SECTORS}" | sfdisk --no-reread -N 2 "${WORK_IMG}"
+echo "${P2_START},${P2_SECTORS}" | sfdisk --no-reread --force -N 2 "${WORK_IMG}"
 
 END_BYTES=$(( (P2_START + P2_SECTORS + 2048) * 512 ))
 truncate -s "${END_BYTES}" "${WORK_IMG}"

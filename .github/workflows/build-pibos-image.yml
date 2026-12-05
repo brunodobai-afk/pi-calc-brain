@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-pibos-img:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
@@ -27,7 +27,7 @@ jobs:
       - name: Register QEMU binfmt_misc handlers
         run: |
           sudo systemctl restart systemd-binfmt || true
-          ls -la /usr/bin/qemu-aarch64-static
+          ls -la /usr/bin/qemu-aarch64-static || ls -la /usr/bin/qemu-aarch64
 
       - name: Build & shrink PIBos-arm64-rpi3.img.xz
         run: |
