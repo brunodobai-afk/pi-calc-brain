@@ -37,9 +37,9 @@ Linker script and memory map
                 0x00d1a887                ___icon
                 0x00d1a989                ___description
 
-.init           0x00d1a9a0      0x198
+.init           0x00d1a9a0      0x181
  *(.init)
- .init          0x00d1a9a0      0x198 obj/crt0.o
+ .init          0x00d1a9a0      0x181 obj/crt0.o
                 0x00d1a9a0                __start
                 0x00d1a9fd                __libload_library_FILEIOC
                 0x00d1aa07                _ti_Open
@@ -63,181 +63,177 @@ Linker script and memory map
                 0x00d1aa54                __libload_library_KEYPADC
                 0x00d1aa5e                _kb_Scan
                 0x00d1aa62                _kb_Reset
-                0x00d1aa66                __libload_library_LCDDRVCE
-                0x00d1aa71                _lcd_Init
-                0x00d1aa75                _lcd_Cleanup
-                0x00d1aa79                _lcd_SendCommand1
-                0x00d1aa7d                __libload_library_SRLDRVCE
-                0x00d1aa88                _srl_Open
-                0x00d1aa8c                _srl_Close
-                0x00d1aa90                _srl_Read
-                0x00d1aa94                _srl_Write
-                0x00d1aa98                _srl_GetCDCStandardDescriptors
-                0x00d1aa9c                _srl_UsbEventCallback
-                0x00d1aaa0                __libload_library_USBDRVCE
-                0x00d1aaab                _usb_Init
-                0x00d1aaaf                _usb_Cleanup
-                0x00d1aab3                _usb_HandleEvents
-                0x00d1aab7                _usb_FindDevice
-                0x00d1aabb                _usb_ResetDevice
-                0x00d1aabf                _usb_GetRole
-                0x00d1aafc                ___exithl
-                0x00d1aafd                _exit.sp
+                0x00d1aa66                __libload_library_SRLDRVCE
+                0x00d1aa71                _srl_Open
+                0x00d1aa75                _srl_Close
+                0x00d1aa79                _srl_Read
+                0x00d1aa7d                _srl_Write
+                0x00d1aa81                _srl_GetCDCStandardDescriptors
+                0x00d1aa85                _srl_UsbEventCallback
+                0x00d1aa89                __libload_library_USBDRVCE
+                0x00d1aa94                _usb_Init
+                0x00d1aa98                _usb_Cleanup
+                0x00d1aa9c                _usb_HandleEvents
+                0x00d1aaa0                _usb_FindDevice
+                0x00d1aaa4                _usb_ResetDevice
+                0x00d1aaa8                _usb_GetRole
+                0x00d1aae5                ___exithl
+                0x00d1aae6                _exit.sp
 
-.text           0x00d1ab38     0x2863
+.text           0x00d1ab21     0x25d1
  *(.text.unlikely .text.*_unlikely .text.unlikely.*)
  *(.text.exit .text.exit.*)
  *(.text.startup .text.startup.*)
  *(.text.hot .text.hot.*)
  *(SORT_BY_NAME(.text.sorted.*))
  *(.text .stub .text.* .gnu.linkonce.t.*)
- .text          0x00d1ab38      0x1bf obj/PIBRAIN.o
-                0x00d1ab38                __land
-                0x00d1ab3c                __iand
-                0x00d1ab53                __bdivu
-                0x00d1ab5d                __bdvrmu
-                0x00d1ab5e                __bdvrmu.hijack_l_dividend
-                0x00d1ab6c                __bremu
-                0x00d1ab77                __bshl
-                0x00d1ab80                __frameset
-                0x00d1ab8e                __frameset0
-                0x00d1ab99                __imuls
-                0x00d1ab99                __imulu
-                0x00d1abc9                __sshl
-                0x00d1abc9                __ishl
-                0x00d1abef                __ishru
-                0x00d1abf4                __ishrs
-                0x00d1ac30                __lor
-                0x00d1ac34                __ior
-                0x00d1ac4b                __sand
-                0x00d1ac54                __sdivu
-                0x00d1ac5c                __sdvrmu
-                0x00d1ac6c                __setflag
-                0x00d1ac76                __smulu
-                0x00d1ac76                __smuls
-                0x00d1ac89                __sremu
-                0x00d1ac90                __sshru
-                0x00d1ac9d                __idvrmu
-                0x00d1aca1                __idvrmu.hijack_a_iters_ude_dividend
-                0x00d1acb7                _memcpy
-                0x00d1acd8                _memset
- .text._main    0x00d1acf7      0xba0 obj/PIBRAIN.o
-                0x00d1acf7                _main
+ .text          0x00d1ab21      0x1bf obj/PIBRAIN.o
+                0x00d1ab21                __land
+                0x00d1ab25                __iand
+                0x00d1ab3c                __bdivu
+                0x00d1ab46                __bdvrmu
+                0x00d1ab47                __bdvrmu.hijack_l_dividend
+                0x00d1ab55                __bremu
+                0x00d1ab60                __bshl
+                0x00d1ab69                __frameset
+                0x00d1ab77                __frameset0
+                0x00d1ab82                __imuls
+                0x00d1ab82                __imulu
+                0x00d1abb2                __sshl
+                0x00d1abb2                __ishl
+                0x00d1abd8                __ishru
+                0x00d1abdd                __ishrs
+                0x00d1ac19                __lor
+                0x00d1ac1d                __ior
+                0x00d1ac34                __sand
+                0x00d1ac3d                __sdivu
+                0x00d1ac45                __sdvrmu
+                0x00d1ac55                __setflag
+                0x00d1ac5f                __smulu
+                0x00d1ac5f                __smuls
+                0x00d1ac72                __sremu
+                0x00d1ac79                __sshru
+                0x00d1ac86                __idvrmu
+                0x00d1ac8a                __idvrmu.hijack_a_iters_ude_dividend
+                0x00d1aca0                _memcpy
+                0x00d1acc1                _memset
+ .text._main    0x00d1ace0      0x90e obj/PIBRAIN.o
+                0x00d1ace0                _main
  .text._draw_waiting_screen
-                0x00d1b897      0x475 obj/PIBRAIN.o
+                0x00d1b5ee      0x475 obj/PIBRAIN.o
  .text._handle_usb_event
-                0x00d1bd0c      0x133 obj/PIBRAIN.o
+                0x00d1ba63      0x133 obj/PIBRAIN.o
  .text._execute_packet
-                0x00d1be3f      0xa34 obj/PIBRAIN.o
+                0x00d1bb96      0xa34 obj/PIBRAIN.o
  .text._report_rx_error
-                0x00d1c873       0x35 obj/PIBRAIN.o
+                0x00d1c5ca       0x35 obj/PIBRAIN.o
  .text._send_input_packet
-                0x00d1c8a8      0x10a obj/PIBRAIN.o
+                0x00d1c5ff      0x10a obj/PIBRAIN.o
  .text._try_early_ack
-                0x00d1c9b2       0x7d obj/PIBRAIN.o
+                0x00d1c709       0x7d obj/PIBRAIN.o
  .text._blit_by_mode
-                0x00d1ca2f      0x67b obj/PIBRAIN.o
+                0x00d1c786      0x67b obj/PIBRAIN.o
  .text._blit_int_1toN
-                0x00d1d0aa      0x14e obj/PIBRAIN.o
+                0x00d1ce01      0x14e obj/PIBRAIN.o
  .text._asm_row_3to4
-                0x00d1d1f8       0x24 obj/PIBRAIN.o
-                0x00d1d1f8                _asm_row_3to4
+                0x00d1cf4f       0x24 obj/PIBRAIN.o
+                0x00d1cf4f                _asm_row_3to4
  .text._asm_row_1to2
-                0x00d1d21c       0x1c obj/PIBRAIN.o
-                0x00d1d21c                _asm_row_1to2
+                0x00d1cf73       0x1c obj/PIBRAIN.o
+                0x00d1cf73                _asm_row_1to2
  .text._asm_row_3to5
-                0x00d1d238       0x26 obj/PIBRAIN.o
-                0x00d1d238                _asm_row_3to5
+                0x00d1cf8f       0x26 obj/PIBRAIN.o
+                0x00d1cf8f                _asm_row_3to5
  .text._asm_row_1to4
-                0x00d1d25e       0x20 obj/PIBRAIN.o
-                0x00d1d25e                _asm_row_1to4
+                0x00d1cfb5       0x20 obj/PIBRAIN.o
+                0x00d1cfb5                _asm_row_1to4
  .text._asm_row_1to5
-                0x00d1d27e       0x22 obj/PIBRAIN.o
-                0x00d1d27e                _asm_row_1to5
+                0x00d1cfd5       0x22 obj/PIBRAIN.o
+                0x00d1cfd5                _asm_row_1to5
  .text._asm_row_2to5
-                0x00d1d2a0       0x24 obj/PIBRAIN.o
-                0x00d1d2a0                _asm_row_2to5
+                0x00d1cff7       0x24 obj/PIBRAIN.o
+                0x00d1cff7                _asm_row_2to5
  .text._asm_row_3to10
-                0x00d1d2c4       0x30 obj/PIBRAIN.o
-                0x00d1d2c4                _asm_row_3to10
+                0x00d1d01b       0x30 obj/PIBRAIN.o
+                0x00d1d01b                _asm_row_3to10
  .text._lz4_Decompress_Block
-                0x00d1d2f4       0x1a obj/PIBRAIN.o
-                0x00d1d2f4                _lz4_Decompress_Block
+                0x00d1d04b       0x1a obj/PIBRAIN.o
+                0x00d1d04b                _lz4_Decompress_Block
  .text._lz4_Decompress
-                0x00d1d30e       0x8d obj/PIBRAIN.o
-                0x00d1d30e                _lz4_Decompress
+                0x00d1d065       0x8d obj/PIBRAIN.o
+                0x00d1d065                _lz4_Decompress
  *(.gnu.warning)
 
-.rodata         0x00d1d39c      0x18c
+.rodata         0x00d1d0f2      0x18c
  *(.rodata .rodata.* .gnu.linkonce.r.*)
- .rodata._main  0x00d1d39c        0xc obj/PIBRAIN.o
+ .rodata._main  0x00d1d0f2        0xc obj/PIBRAIN.o
  .rodata._execute_packet
-                0x00d1d3a8        0xf obj/PIBRAIN.o
+                0x00d1d0fe        0xf obj/PIBRAIN.o
  .rodata._blit_by_mode
-                0x00d1d3b7       0x15 obj/PIBRAIN.o
- .rodata._.str  0x00d1d3cc        0x8 obj/PIBRAIN.o
+                0x00d1d10d       0x15 obj/PIBRAIN.o
+ .rodata._.str  0x00d1d122        0x8 obj/PIBRAIN.o
  .rodata._.str.1
-                0x00d1d3d4        0x2 obj/PIBRAIN.o
+                0x00d1d12a        0x2 obj/PIBRAIN.o
  .rodata._.str.2
-                0x00d1d3d6        0x5 obj/PIBRAIN.o
+                0x00d1d12c        0x5 obj/PIBRAIN.o
  .rodata._.str.3
-                0x00d1d3db        0xf obj/PIBRAIN.o
+                0x00d1d131        0xf obj/PIBRAIN.o
  .rodata._.str.4
-                0x00d1d3ea       0x20 obj/PIBRAIN.o
+                0x00d1d140       0x20 obj/PIBRAIN.o
  .rodata._.str.5
-                0x00d1d40a       0x17 obj/PIBRAIN.o
+                0x00d1d160       0x17 obj/PIBRAIN.o
  .rodata._.str.6
-                0x00d1d421       0x20 obj/PIBRAIN.o
+                0x00d1d177       0x20 obj/PIBRAIN.o
  .rodata._.str.7
-                0x00d1d441       0x21 obj/PIBRAIN.o
+                0x00d1d197       0x21 obj/PIBRAIN.o
  .rodata._.str.8
-                0x00d1d462        0x9 obj/PIBRAIN.o
+                0x00d1d1b8        0x9 obj/PIBRAIN.o
  .rodata._.str.9
-                0x00d1d46b       0x16 obj/PIBRAIN.o
+                0x00d1d1c1       0x16 obj/PIBRAIN.o
  .rodata._.str.10
-                0x00d1d481       0x21 obj/PIBRAIN.o
+                0x00d1d1d7       0x21 obj/PIBRAIN.o
  .rodata._.str.11
-                0x00d1d4a2       0x1f obj/PIBRAIN.o
+                0x00d1d1f8       0x1f obj/PIBRAIN.o
  .rodata._.str.12
-                0x00d1d4c1       0x24 obj/PIBRAIN.o
- *fill*         0x00d1d4e5        0x1 
+                0x00d1d217       0x24 obj/PIBRAIN.o
+ *fill*         0x00d1d23b        0x1 
  .rodata._blit_specs
-                0x00d1d4e6       0x20 obj/PIBRAIN.o
+                0x00d1d23c       0x20 obj/PIBRAIN.o
  .rodata.libload
-                0x00d1d506       0x22 obj/crt0.o
+                0x00d1d25c       0x22 obj/crt0.o
 
-.init_array     0x00d1d528        0x0
+.init_array     0x00d1d27e        0x0
                 [!provide]                        PROVIDE (__init_array_start = .)
  *(.preinit_array)
  *(SORT_BY_INIT_PRIORITY(.init_array.*))
  *(.init_array)
                 [!provide]                        PROVIDE (__init_array_end = .)
 
-.fini_array     0x00d1d528        0x0
+.fini_array     0x00d1d27e        0x0
                 [!provide]                        PROVIDE (__fini_array_start = .)
  *(SORT_BY_INIT_PRIORITY(.fini_array.*))
  *(.fini_array)
                 [!provide]                        PROVIDE (__fini_array_end = .)
-                0x00d1d528                        ___data_low = .
+                0x00d1d27e                        ___data_low = .
 
-.data           0x00d1d528        0x3
+.data           0x00d1d27e        0x3
  *(.data .data.* .gnu.linkonce.d.*)
  .data._oc_cfg.0
-                0x00d1d528        0x1 obj/PIBRAIN.o
+                0x00d1d27e        0x1 obj/PIBRAIN.o
  .data._oc_cfg.1
-                0x00d1d529        0x1 obj/PIBRAIN.o
+                0x00d1d27f        0x1 obj/PIBRAIN.o
  .data._oc_cfg.2
-                0x00d1d52a        0x1 obj/PIBRAIN.o
+                0x00d1d280        0x1 obj/PIBRAIN.o
  *(.data1)
-                0x00d1d52b                        ___runprgm_reloc_start = .
+                0x00d1d281                        ___runprgm_reloc_start = .
  *(.runprgm.reloc)
-                0x00d1d52b                        ___runprgm_reloc_end = .
-                0x00d1d52b                        ___data_high = .
+                0x00d1d281                        ___runprgm_reloc_end = .
+                0x00d1d281                        ___data_high = .
                 0x00000003                        ___data_len = (___data_high - ___data_low)
                 0x00d052c6                        . = BSSHEAP_LOW
                 0x00d052c6                        ___bss_low = .
 
-.bss            0x00d052c6     0xac79
+.bss            0x00d052c6     0xac78
  *(.dynbss)
  *(.bss .bss.* .gnu.linkonce.b.*)
  .bss._kb_prev  0x00d052c6        0x7 obj/PIBRAIN.o
@@ -267,27 +263,25 @@ Linker script and memory map
                 0x00d07f2a        0x2 obj/PIBRAIN.o
  .bss._orig_lcd_timing
                 0x00d07f2c        0xc obj/PIBRAIN.o
- .bss._oc_vsync_used
-                0x00d07f38        0x1 obj/PIBRAIN.o
- .bss._srl_buf  0x00d07f39     0x6000 obj/PIBRAIN.o
+ .bss._srl_buf  0x00d07f38     0x6000 obj/PIBRAIN.o
  .bss._last_ack_seq
-                0x00d0df39        0x1 obj/PIBRAIN.o
+                0x00d0df38        0x1 obj/PIBRAIN.o
  .bss._cur_batch_seq
-                0x00d0df3a        0x1 obj/PIBRAIN.o
+                0x00d0df39        0x1 obj/PIBRAIN.o
  .bss._cur_batch_bad
-                0x00d0df3b        0x1 obj/PIBRAIN.o
+                0x00d0df3a        0x1 obj/PIBRAIN.o
  .bss._scratch_buf
-                0x00d0df3c     0x2000 obj/PIBRAIN.o
+                0x00d0df3b     0x2000 obj/PIBRAIN.o
  .bss._hdr_bytes_read
-                0x00d0ff3c        0x1 obj/PIBRAIN.o
+                0x00d0ff3b        0x1 obj/PIBRAIN.o
  .bss._rx_err_cnt
-                0x00d0ff3d        0x1 obj/PIBRAIN.o
- .bss._tx_seq   0x00d0ff3e        0x1 obj/PIBRAIN.o
+                0x00d0ff3c        0x1 obj/PIBRAIN.o
+ .bss._tx_seq   0x00d0ff3d        0x1 obj/PIBRAIN.o
  *(COMMON)
-                0x00d0ff3f                        ___bss_high = .
-                0x0000ac79                        ___bss_len = (___bss_high - ___bss_low)
+                0x00d0ff3e                        ___bss_high = .
+                0x0000ac78                        ___bss_len = (___bss_high - ___bss_low)
                 0x00000001                        ASSERT ((. <= BSSHEAP_HIGH), Error: BSS exceed BSSHEAP_HIGH limit)
-                0x00d0ff3f                        ___heap_low = .
+                0x00d0ff3e                        ___heap_low = .
                 0x00d13fd8                        . = BSSHEAP_HIGH
                 0x00d13fd8                        ___heap_high = .
 

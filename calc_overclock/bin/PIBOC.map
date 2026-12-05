@@ -37,9 +37,9 @@ Linker script and memory map
                 0x00d1a887                ___icon
                 0x00d1a989                ___description
 
-.init           0x00d1a9aa      0x17d
+.init           0x00d1a9aa      0x14b
  *(.init)
- .init          0x00d1a9aa      0x17d obj/crt0.o
+ .init          0x00d1a9aa      0x14b obj/crt0.o
                 0x00d1a9aa                __start
                 0x00d1aa07                __libload_library_FILEIOC
                 0x00d1aa11                _ti_Open
@@ -64,258 +64,247 @@ Linker script and memory map
                 0x00d1aa62                _gfx_HorizLine_NoClip
                 0x00d1aa66                _gfx_Rectangle_NoClip
                 0x00d1aa6a                _gfx_FillRectangle_NoClip
-                0x00d1aa6e                _gfx_Wait
-                0x00d1aa72                __libload_library_KEYPADC
-                0x00d1aa7c                _kb_Scan
-                0x00d1aa80                _kb_Reset
-                0x00d1aa84                __libload_library_LCDDRVCE
-                0x00d1aa8f                _lcd_Init
-                0x00d1aa93                _lcd_Cleanup
-                0x00d1aa97                _lcd_SendCommand1
-                0x00d1aaeb                ___exithl
-                0x00d1aaec                _exit.sp
+                0x00d1aa6e                __libload_library_KEYPADC
+                0x00d1aa78                _kb_Scan
+                0x00d1aa7c                _kb_Reset
+                0x00d1aab9                ___exithl
+                0x00d1aaba                _exit.sp
 
-.text           0x00d1ab27     0x3495
+.text           0x00d1aaf5     0x33f0
  *(.text.unlikely .text.*_unlikely .text.unlikely.*)
  *(.text.exit .text.exit.*)
  *(.text.startup .text.startup.*)
  *(.text.hot .text.hot.*)
  *(SORT_BY_NAME(.text.sorted.*))
  *(.text .stub .text.* .gnu.linkonce.t.*)
- .text          0x00d1ab27      0x554 obj/PIBOC.o
-                0x00d1ab27                __land
-                0x00d1ab2b                __iand
-                0x00d1ab42                __dcmp
-                0x00d1aba0                __frameset
-                0x00d1abae                __frameset0
-                0x00d1abb9                __ftod
-                0x00d1ac01                __imuls
-                0x00d1ac01                __imulu
-                0x00d1ac31                __sshl
-                0x00d1ac31                __ishl
-                0x00d1ac57                __ishru
-                0x00d1ac5c                __ishrs
-                0x00d1ac98                __lcmpu
-                0x00d1aca0                __lequzero
-                0x00d1aca0                __lcmpzero
-                0x00d1acab                __ldivu
-                0x00d1acb5                __ldivu_lremu_common
-                0x00d1acdd                __lladd
-                0x00d1ad01                __lland
-                0x00d1ad3d                __llcmps
-                0x00d1ad6a                __llcmpu
-                0x00d1ad94                __llequzero
-                0x00d1ad94                __llcmpzero
-                0x00d1ada9                __lldivu
-                0x00d1adbd                __lldvrmu
-                0x00d1adc4                __lldvrmu.hijack
-                0x00d1ae1b                __llmulu
-                0x00d1ae70                __llshl
-                0x00d1ae8a                __llshru
-                0x00d1aeba                __llshrs
-                0x00d1aef6                __llxor
-                0x00d1af32                __lmulu
-                0x00d1af32                __lmuls
-                0x00d1af8e                __lor
-                0x00d1af92                __ior
-                0x00d1afa9                __sand
-                0x00d1afb2                __sdivu
-                0x00d1afba                __sdvrmu
-                0x00d1afca                __setflag
-                0x00d1afd4                __smuls
-                0x00d1afd4                __smulu
-                0x00d1afe7                __sremu
-                0x00d1afee                __sshru
-                0x00d1affb                __lxor
-                0x00d1afff                __ixor
-                0x00d1b016                __idvrmu
-                0x00d1b01a                __idvrmu.hijack_a_iters_ude_dividend
-                0x00d1b030                _atomic_load_increasing_32
-                0x00d1b055                ___sleep_common
-                0x00d1b055                ___sleep_common.1
-                0x00d1b056                ___sleep_common.2
-                0x00d1b057                ___sleep_common.3
-                0x00d1b070                _clock
- .text._main    0x00d1b07b      0x95b obj/PIBOC.o
-                0x00d1b07b                _main
- .text._flash_scan_crc
-                0x00d1b9d6       0x5c obj/PIBOC.o
+ .text          0x00d1aaf5      0x50d obj/PIBOC.o
+                0x00d1aaf5                __land
+                0x00d1aaf9                __iand
+                0x00d1ab10                __dcmp
+                0x00d1ab6e                __frameset
+                0x00d1ab7c                __frameset0
+                0x00d1ab87                __ftod
+                0x00d1abcf                __imulu
+                0x00d1abcf                __imuls
+                0x00d1abff                __sshl
+                0x00d1abff                __ishl
+                0x00d1ac25                __ishru
+                0x00d1ac2a                __ishrs
+                0x00d1ac66                __ladd
+                0x00d1ac6c                __lcmpu
+                0x00d1ac74                __lcmpzero
+                0x00d1ac74                __lequzero
+                0x00d1ac7f                __ldivu
+                0x00d1ac89                __ldivu_lremu_common
+                0x00d1acb1                __lladd
+                0x00d1acd5                __lland
+                0x00d1ad11                __llcmps
+                0x00d1ad3e                __llcmpu
+                0x00d1ad68                __llcmpzero
+                0x00d1ad68                __llequzero
+                0x00d1ad7d                __lldivu
+                0x00d1ad91                __lldvrmu
+                0x00d1ad98                __lldvrmu.hijack
+                0x00d1adef                __llmulu
+                0x00d1ae44                __llshl
+                0x00d1ae5e                __llshru
+                0x00d1ae8e                __llshrs
+                0x00d1aeca                __llxor
+                0x00d1af06                __lshl
+                0x00d1af13                __lshrs
+                0x00d1af2d                __lshru
+                0x00d1af3b                __lor
+                0x00d1af3f                __ior
+                0x00d1af56                __sand
+                0x00d1af5f                __sdivu
+                0x00d1af67                __sdvrmu
+                0x00d1af77                __setflag
+                0x00d1af81                __smulu
+                0x00d1af81                __smuls
+                0x00d1af94                __sremu
+                0x00d1af9b                __sshru
+                0x00d1afa8                __lxor
+                0x00d1afac                __ixor
+                0x00d1afc3                __idvrmu
+                0x00d1afc7                __idvrmu.hijack_a_iters_ude_dividend
+                0x00d1afdd                _atomic_load_increasing_32
+ .text._main    0x00d1b002      0x8af obj/PIBOC.o
+                0x00d1b002                _main
  .text._init_palette
-                0x00d1ba32      0x24f obj/PIBOC.o
- .text._run_benchmark
-                0x00d1bc81      0x356 obj/PIBOC.o
+                0x00d1b8b1      0x24f obj/PIBOC.o
  .text._draw_ui
-                0x00d1bfd7      0x53d obj/PIBOC.o
+                0x00d1bb00      0x5dc obj/PIBOC.o
+ .text._flash_scan_crc
+                0x00d1c0dc       0x97 obj/PIBOC.o
+ .text._run_benchmark
+                0x00d1c173      0x307 obj/PIBOC.o
  .text._apply_wait_states_safe
-                0x00d1c514       0x41 obj/PIBOC.o
- .text._restore_lcd_factory
-                0x00d1c555       0x60 obj/PIBOC.o
+                0x00d1c47a       0x41 obj/PIBOC.o
+ .text._tmr2_start
+                0x00d1c4bb       0x42 obj/PIBOC.o
+ .text._tmr2_read
+                0x00d1c4fd        0xb obj/PIBOC.o
  .text._gc_before_cb
-                0x00d1c5b5        0x4 obj/PIBOC.o
+                0x00d1c508        0x4 obj/PIBOC.o
  .text._gc_after_cb
-                0x00d1c5b9       0x12 obj/PIBOC.o
+                0x00d1c50c       0x12 obj/PIBOC.o
  .text._npf_vpprintf
-                0x00d1c5cb     0x1775 obj/PIBOC.o
-                0x00d1c5cb                _npf_vpprintf
+                0x00d1c51e     0x1775 obj/PIBOC.o
+                0x00d1c51e                _npf_vpprintf
  .text._NPF_PUTC_IMPL
-                0x00d1dd40       0x2d obj/PIBOC.o
+                0x00d1dc93       0x2d obj/PIBOC.o
  .text._npf_utoa_rev
-                0x00d1dd6d       0xe6 obj/PIBOC.o
+                0x00d1dcc0       0xe6 obj/PIBOC.o
  .text._vsnprintf
-                0x00d1de53       0x88 obj/PIBOC.o
-                0x00d1de53                _vsnprintf
+                0x00d1dda6       0x88 obj/PIBOC.o
+                0x00d1dda6                _vsnprintf
  .text._npf_bufputc
-                0x00d1dedb       0x25 obj/PIBOC.o
+                0x00d1de2e       0x25 obj/PIBOC.o
  .text._npf_bufputc_nop
-                0x00d1df00        0x7 obj/PIBOC.o
+                0x00d1de53        0x7 obj/PIBOC.o
  .text._snprintf
-                0x00d1df07       0x28 obj/PIBOC.o
-                0x00d1df07                _snprintf
- .text.__bctlz  0x00d1df2f       0x22 obj/PIBOC.o
-                0x00d1df2f                __bctlz
- .text.__sctlz  0x00d1df51        0xc obj/PIBOC.o
-                0x00d1df51                __sctlz
- .text.__ictlz  0x00d1df5d       0x12 obj/PIBOC.o
-                0x00d1df5d                __ictlz
+                0x00d1de5a       0x28 obj/PIBOC.o
+                0x00d1de5a                _snprintf
+ .text.__bctlz  0x00d1de82       0x22 obj/PIBOC.o
+                0x00d1de82                __bctlz
+ .text.__sctlz  0x00d1dea4        0xc obj/PIBOC.o
+                0x00d1dea4                __sctlz
+ .text.__ictlz  0x00d1deb0       0x12 obj/PIBOC.o
+                0x00d1deb0                __ictlz
  .text.__llctlz
-                0x00d1df6f        0xe obj/PIBOC.o
-                0x00d1df6f                __llctlz
+                0x00d1dec2        0xe obj/PIBOC.o
+                0x00d1dec2                __llctlz
  .text.__i48ctlz
-                0x00d1df7d       0x15 obj/PIBOC.o
-                0x00d1df7d                __i48ctlz
- .text._delay   0x00d1df92       0x2a obj/PIBOC.o
-                0x00d1df92                _delay
-                0x00d1df92                _msleep
+                0x00d1ded0       0x15 obj/PIBOC.o
+                0x00d1ded0                __i48ctlz
  *(.gnu.warning)
 
-.rodata         0x00d1dfbc      0x49d
+.rodata         0x00d1dee5      0x478
  *(.rodata .rodata.* .gnu.linkonce.r.*)
- .rodata._.str  0x00d1dfbc       0x28 obj/PIBOC.o
+ .rodata._.str  0x00d1dee5       0x28 obj/PIBOC.o
  .rodata._.str.1
-                0x00d1dfe4       0x22 obj/PIBOC.o
+                0x00d1df0d       0x22 obj/PIBOC.o
  .rodata._.str.2
-                0x00d1e006       0x20 obj/PIBOC.o
+                0x00d1df2f       0x1d obj/PIBOC.o
  .rodata._.str.3
-                0x00d1e026       0x25 obj/PIBOC.o
+                0x00d1df4c       0x1b obj/PIBOC.o
  .rodata._.str.4
-                0x00d1e04b       0x1b obj/PIBOC.o
+                0x00d1df67       0x1b obj/PIBOC.o
  .rodata._.str.5
-                0x00d1e066       0x1b obj/PIBOC.o
+                0x00d1df82       0x19 obj/PIBOC.o
  .rodata._.str.6
-                0x00d1e081       0x19 obj/PIBOC.o
+                0x00d1df9b       0x25 obj/PIBOC.o
  .rodata._.str.7
-                0x00d1e09a       0x25 obj/PIBOC.o
+                0x00d1dfc0       0x22 obj/PIBOC.o
  .rodata._.str.8
-                0x00d1e0bf       0x22 obj/PIBOC.o
+                0x00d1dfe2        0x8 obj/PIBOC.o
  .rodata._.str.9
-                0x00d1e0e1        0x8 obj/PIBOC.o
+                0x00d1dfea       0x22 obj/PIBOC.o
  .rodata._.str.10
-                0x00d1e0e9       0x22 obj/PIBOC.o
+                0x00d1e00c        0x5 obj/PIBOC.o
  .rodata._.str.11
-                0x00d1e10b        0x5 obj/PIBOC.o
+                0x00d1e011        0x2 obj/PIBOC.o
  .rodata._.str.12
-                0x00d1e110        0x2 obj/PIBOC.o
+                0x00d1e013       0x16 obj/PIBOC.o
  .rodata._.str.13
-                0x00d1e112       0x16 obj/PIBOC.o
+                0x00d1e029        0xc obj/PIBOC.o
  .rodata._.str.14
-                0x00d1e128        0xc obj/PIBOC.o
+                0x00d1e035       0x22 obj/PIBOC.o
  .rodata._.str.15
-                0x00d1e134       0x22 obj/PIBOC.o
+                0x00d1e057       0x20 obj/PIBOC.o
  .rodata._.str.16
-                0x00d1e156       0x20 obj/PIBOC.o
+                0x00d1e077        0x1 obj/PIBOC.o
  .rodata._.str.17
-                0x00d1e176        0x1 obj/PIBOC.o
+                0x00d1e078        0xb obj/PIBOC.o
  .rodata._.str.18
-                0x00d1e177        0xb obj/PIBOC.o
+                0x00d1e083        0xa obj/PIBOC.o
  .rodata._.str.19
-                0x00d1e182        0xa obj/PIBOC.o
+                0x00d1e08d        0x8 obj/PIBOC.o
  .rodata._.str.20
-                0x00d1e18c        0x8 obj/PIBOC.o
- .rodata._.str.21
-                0x00d1e194        0x8 obj/PIBOC.o
+                0x00d1e095        0x8 obj/PIBOC.o
  .rodata.___const.draw_ui.ws_labels
-                0x00d1e19c        0xf obj/PIBOC.o
+                0x00d1e09d        0xf obj/PIBOC.o
+ .rodata._.str.21
+                0x00d1e0ac       0x11 obj/PIBOC.o
  .rodata._.str.22
-                0x00d1e1ab       0x11 obj/PIBOC.o
- .rodata._.str.23
-                0x00d1e1bc       0x12 obj/PIBOC.o
+                0x00d1e0bd       0x12 obj/PIBOC.o
  .rodata.___const.draw_ui.usb_labels
-                0x00d1e1ce        0x6 obj/PIBOC.o
+                0x00d1e0cf        0x6 obj/PIBOC.o
+ .rodata._.str.23
+                0x00d1e0d5       0x14 obj/PIBOC.o
  .rodata._.str.24
-                0x00d1e1d4       0x14 obj/PIBOC.o
+                0x00d1e0e9        0x2 obj/PIBOC.o
  .rodata._.str.25
-                0x00d1e1e8        0x2 obj/PIBOC.o
+                0x00d1e0eb        0x2 obj/PIBOC.o
  .rodata._.str.26
-                0x00d1e1ea        0x2 obj/PIBOC.o
+                0x00d1e0ed       0x14 obj/PIBOC.o
  .rodata._.str.27
-                0x00d1e1ec       0x14 obj/PIBOC.o
+                0x00d1e101       0x14 obj/PIBOC.o
  .rodata._.str.28
-                0x00d1e200       0x14 obj/PIBOC.o
+                0x00d1e115       0x17 obj/PIBOC.o
  .rodata._.str.29
-                0x00d1e214       0x17 obj/PIBOC.o
+                0x00d1e12c       0x1a obj/PIBOC.o
  .rodata._.str.30
-                0x00d1e22b       0x1a obj/PIBOC.o
+                0x00d1e146       0x1b obj/PIBOC.o
  .rodata._.str.31
-                0x00d1e245       0x1b obj/PIBOC.o
+                0x00d1e161       0x20 obj/PIBOC.o
  .rodata._.str.32
-                0x00d1e260       0x20 obj/PIBOC.o
+                0x00d1e181        0xd obj/PIBOC.o
  .rodata._.str.33
-                0x00d1e280        0xd obj/PIBOC.o
+                0x00d1e18e       0x27 obj/PIBOC.o
  .rodata._.str.34
-                0x00d1e28d       0x26 obj/PIBOC.o
+                0x00d1e1b5        0xf obj/PIBOC.o
  .rodata._.str.35
-                0x00d1e2b3        0xf obj/PIBOC.o
+                0x00d1e1c4        0xe obj/PIBOC.o
  .rodata._.str.36
-                0x00d1e2c2        0xe obj/PIBOC.o
+                0x00d1e1d2        0xe obj/PIBOC.o
  .rodata._.str.37
-                0x00d1e2d0        0xe obj/PIBOC.o
+                0x00d1e1e0       0x10 obj/PIBOC.o
  .rodata._.str.38
-                0x00d1e2de       0x10 obj/PIBOC.o
+                0x00d1e1f0        0xf obj/PIBOC.o
  .rodata._.str.39
-                0x00d1e2ee        0xd obj/PIBOC.o
+                0x00d1e1ff        0x6 obj/PIBOC.o
  .rodata._.str.40
-                0x00d1e2fb        0x6 obj/PIBOC.o
+                0x00d1e205       0x23 obj/PIBOC.o
  .rodata._.str.41
-                0x00d1e301       0x23 obj/PIBOC.o
- .rodata._.str.42
-                0x00d1e324        0x2 obj/PIBOC.o
+                0x00d1e228        0x2 obj/PIBOC.o
  .rodata._switch.table.draw_ui
-                0x00d1e326        0xf obj/PIBOC.o
+                0x00d1e22a        0xf obj/PIBOC.o
  .rodata._npf_vpprintf
-                0x00d1e335      0x102 obj/PIBOC.o
+                0x00d1e239      0x102 obj/PIBOC.o
  .rodata.libload
-                0x00d1e437       0x22 obj/crt0.o
+                0x00d1e33b       0x22 obj/crt0.o
 
-.init_array     0x00d1e459        0x0
+.init_array     0x00d1e35d        0x0
                 [!provide]                        PROVIDE (__init_array_start = .)
  *(.preinit_array)
  *(SORT_BY_INIT_PRIORITY(.init_array.*))
  *(.init_array)
                 [!provide]                        PROVIDE (__init_array_end = .)
 
-.fini_array     0x00d1e459        0x0
+.fini_array     0x00d1e35d        0x0
                 [!provide]                        PROVIDE (__fini_array_start = .)
  *(SORT_BY_INIT_PRIORITY(.fini_array.*))
  *(.fini_array)
                 [!provide]                        PROVIDE (__fini_array_end = .)
-                0x00d1e459                        ___data_low = .
+                0x00d1e35d                        ___data_low = .
 
-.data           0x00d1e459       0x29
+.data           0x00d1e35d       0x29
  *(.data .data.* .gnu.linkonce.d.*)
  .data._orig_wait_states
-                0x00d1e459        0x1 obj/PIBOC.o
+                0x00d1e35d        0x1 obj/PIBOC.o
  .data._status_msg
-                0x00d1e45a       0x28 obj/PIBOC.o
+                0x00d1e35e       0x28 obj/PIBOC.o
  *(.data1)
-                0x00d1e482                        ___runprgm_reloc_start = .
+                0x00d1e386                        ___runprgm_reloc_start = .
  *(.runprgm.reloc)
-                0x00d1e482                        ___runprgm_reloc_end = .
-                0x00d1e482                        ___data_high = .
+                0x00d1e386                        ___runprgm_reloc_end = .
+                0x00d1e386                        ___data_high = .
                 0x00000029                        ___data_len = (___data_high - ___data_low)
                 0x00d052c6                        . = BSSHEAP_LOW
                 0x00d052c6                        ___bss_low = .
 
-.bss            0x00d052c6     0x104b
+.bss            0x00d052c6     0x104a
  *(.dynbss)
  *(.bss .bss.* .gnu.linkonce.b.*)
  .bss._orig_timing
@@ -332,19 +321,17 @@ Linker script and memory map
                 0x00d05307      0x800 obj/PIBOC.o
  .bss._run_benchmark.ram_dst
                 0x00d05b07      0x800 obj/PIBOC.o
- .bss._custom_vsync_active
-                0x00d06307        0x1 obj/PIBOC.o
  .bss._pc_cnt.0
-                0x00d06308        0x3 obj/PIBOC.o
+                0x00d06307        0x3 obj/PIBOC.o
  .bss._pc_cnt.1
-                0x00d0630b        0x3 obj/PIBOC.o
+                0x00d0630a        0x3 obj/PIBOC.o
  .bss._pc_cnt.2
-                0x00d0630e        0x3 obj/PIBOC.o
+                0x00d0630d        0x3 obj/PIBOC.o
  *(COMMON)
-                0x00d06311                        ___bss_high = .
-                0x0000104b                        ___bss_len = (___bss_high - ___bss_low)
+                0x00d06310                        ___bss_high = .
+                0x0000104a                        ___bss_len = (___bss_high - ___bss_low)
                 0x00000001                        ASSERT ((. <= BSSHEAP_HIGH), Error: BSS exceed BSSHEAP_HIGH limit)
-                0x00d06311                        ___heap_low = .
+                0x00d06310                        ___heap_low = .
                 0x00d13fd8                        . = BSSHEAP_HIGH
                 0x00d13fd8                        ___heap_high = .
 

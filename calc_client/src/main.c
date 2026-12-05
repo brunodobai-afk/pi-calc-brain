@@ -6,7 +6,6 @@
 #include <fileioc.h>
 #include <graphx.h>
 #include <keypadc.h>
-#include <lcddrvce.h>
 #include <srldrvce.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -195,13 +194,13 @@ static void reset_rx_parser(void) {
 }
 
 static pl111_timing_t orig_lcd_timing;
-static bool oc_vsync_used = false;
 static pb_oc_cfg_t oc_cfg = { "PBOC", 1, 3, 1, 1 };
 
 static void load_and_apply_oc(void) {
     memcpy(&orig_lcd_timing, (const void *)&lcd_Timing0, sizeof(orig_lcd_timing));
     /* Hold [MODE] on launch for pure stock safety fallback */
     kb_Scan();
+    kb_SetMode(MODE_3_CONTINUOUS);
     if (kb_Data[1] & kb_Mode) {
         oc_cfg.wait_states = 3;
         oc_cfg.lcd_preset = 1;
@@ -229,57 +228,24 @@ static void load_and_apply_oc(void) {
         t.VFP = (vfp > 250U) ? 250U : (uint8_t)vfp;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (oc_cfg.lcd_preset == 2) {
-        uint16_t hfp = ((uint16_t)t.HFP * 55U) / 100U;
-        uint16_t hbp = ((uint16_t)t.HBP * 55U) / 100U;
-        uint16_t vfp = ((uint16_t)t.VFP * 50U) / 100U;
-        uint16_t vbp = ((uint16_t)t.VBP * 50U) / 100U;
-        t.HFP = (uint8_t)(hfp < 4U ? 4U : hfp);
-        t.HBP = (uint8_t)(hbp < 4U ? 4U : hbp);
-        t.VFP = (uint8_t)(vfp < 2U ? 2U : vfp);
-        t.VBP = (uint8_t)(vbp < 2U ? 2U : vbp);
+        t.HFP = 55;
+        t.HBP = 45;
+        t.VFP = 135;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (oc_cfg.lcd_preset == 3) {
-        t.HFP = 3;
-        t.HBP = 3;
-        t.VFP = 2;
-        t.VBP = 2;
-        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
-        if (!t.BCD && pcd > 0) {
-            pcd--;
-            t.PCD_LO = pcd & 0x1F;
-            t.PCD_HI = pcd >> 5;
-        }
+        t.HFP = 40;
+        t.HBP = 30;
+        t.VFP = 100;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (oc_cfg.lcd_preset >= 4) {
-        lcd_Init();
-        lcd_SetNormalFrameRateControl(LCD_RTN_282 | LCD_NL_DEFAULT);
-        lcd_SetNormalBackPorchControl(4);
-        lcd_SetRamInterface(LCD_DM_VSYNC | LCD_RAM_RGB);
-        lcd_Cleanup();
-        oc_vsync_used = true;
-        t.HFP = 4;
-        t.HBP = 4;
-        t.VFP = 2;
-        t.VBP = 2;
-        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
-        if (!t.BCD && pcd > 0) {
-            pcd--;
-            t.PCD_LO = pcd & 0x1F;
-            t.PCD_HI = pcd >> 5;
-        }
+        t.HFP = 28;
+        t.HBP = 20;
+        t.VFP = 70;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     }
 }
 
 static void restore_oc_timing(void) {
-    if (oc_vsync_used) {
-        lcd_Init();
-        lcd_SetNormalFrameRateControl(LCD_FRCTRL_DEFAULT);
-        lcd_SetNormalBackPorchControl(LCD_BP_DEFAULT);
-        lcd_SetRamInterface(LCD_RAMCTRL1_DEFAULT);
-        lcd_Cleanup();
-        oc_vsync_used = false;
-    }
     memcpy((void *)&lcd_Timing0, &orig_lcd_timing, sizeof(orig_lcd_timing));
 }
 

@@ -1,25 +1,26 @@
 /*
  * PIBOC v1.0 - TI-83 Premium CE / TI-84 Plus CE Hardware Overclock & Bench
  *
- * Honest hardware controls built on real eZ80 / PL111 / ST7789 registers:
+ * Honest hardware controls built on real eZ80 / PL111 registers:
  *   1) Flash Wait States (0xE00305): 4 (TI-OS) -> 3 (CEdev) -> 2 (Fast) -> 1 (Max)
- *      with Flash CRC safety check + real 48 MHz TIMER1 KB/s verification
- *   2) PL111 / ST7789 LCD Clock & Porch Overclock: Bus-Boost (~48Hz) .. 105Hz VSYNC
+ *      with Flash CRC safety check + real 48 MHz TIMER2 KB/s verification
+ *   2) PL111 LCD Porch Clock Overclock: Bus-Boost (~48Hz) .. Ultra/Max (~90-103Hz)
  *      with automatic 4-second [ENTER] keep guard (auto-reverts if unstable)
  *   3) USB Link Scheduler Profile (ASST=0 Zero-Sleep + 1024B Burst RX) saved in
  *      AppVar PIBOCFG for PIBRAIN.8xp (Note: FOTG210 USB PHY stays 12 Mbps Full-Speed)
+ *
+ * NOTE: Uses hardware Timer 2 ONLY so CEdev C runtime Timer 1 (clock/delay) is
+ * never disturbed, and every wait loop polls [ON] + hardware timeout bounds.
  */
 
 #include <fileioc.h>
 #include <graphx.h>
 #include <keypadc.h>
-#include <lcddrvce.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/lcd.h>
-#include <sys/power.h>
 #include <sys/timers.h>
 #include <tice.h>
 
@@ -90,9 +91,41 @@ static pb_oc_cfg_t cfg;
 static bench_res_t base_bench;
 static bench_res_t cur_bench;
 static uint32_t ref_flash_crc = 0;
-static bool custom_vsync_active = false;
 static char status_msg[40] = "Ready. Choose row & press [ENTER]!";
 static uint8_t cursor = 0;
+
+/* Hardware Timer 2 helpers (48 MHz CPU clock; never touches CEdev Timer 1) */
+static void tmr2_start(void) {
+    timer_Disable(2);
+    timer_Set(2, 0);
+    timer_Enable(2, TIMER_CPU, TIMER_NOINT, TIMER_UP);
+}
+
+static uint32_t tmr2_read(void) {
+    return timer_GetSafe(2, TIMER_UP);
+}
+
+static void tmr2_stop(void) {
+    timer_Disable(2);
+}
+
+/* Interruptible idle delay using Timer 2; returns true immediately if [ON] pressed */
+static bool safe_idle_ms(uint16_t ms) {
+    uint32_t target = (uint32_t)ms * 48000UL;
+    uint32_t max_spins = (uint32_t)ms * 25000UL + 50000UL;
+    tmr2_start();
+    for (uint32_t spin = 0; spin < max_spins; spin++) {
+        if (kb_On) {
+            tmr2_stop();
+            return true;
+        }
+        if (tmr2_read() >= target) {
+            break;
+        }
+    }
+    tmr2_stop();
+    return kb_On;
+}
 
 static void init_palette(void) {
     uint16_t pal[256];
@@ -131,22 +164,40 @@ static uint32_t flash_scan_crc(uint24_t len) {
     uint32_t crc = 0x811C9DC5UL;
     for (uint24_t i = 0; i < len; i++) {
         crc ^= rom[i];
-        crc += (crc << 1) + (crc << 4);
+        crc = (crc << 5) ^ (crc >> 27) ^ (crc + 0x9E37U);
     }
     return crc;
 }
 
 static uint16_t measure_lcd_dhz(void) {
-    gfx_Wait();
-    timer_Disable(1);
-    timer_Set(1, 0);
-    timer_Enable(1, TIMER_CPU, TIMER_NOINT, TIMER_UP);
-    for (uint8_t f = 0; f < 4; f++) {
-        gfx_SwapDraw();
-        gfx_Wait();
+    /* Sync cleanly to PL111 Vcomp (bit 3 = 0x08 in lcd_IntStatus) using Timer 2,
+     * with hard 200ms per-VSYNC timeout + immediate [ON] exit so nothing can hang.
+     */
+    const uint32_t vsync_timeout = 9600000UL; /* 200 ms @ 48 MHz */
+
+    tmr2_start();
+    lcd_IntAcknowledge = 0x08;
+    while (!(lcd_IntStatus & 0x08)) {
+        if (kb_On || tmr2_read() >= vsync_timeout) {
+            tmr2_stop();
+            return 0;
+        }
     }
-    uint32_t ticks = timer_GetSafe(1, TIMER_UP);
-    timer_Disable(1);
+    lcd_IntAcknowledge = 0x08;
+
+    tmr2_start();
+    for (uint8_t f = 0; f < 4; f++) {
+        while (!(lcd_IntStatus & 0x08)) {
+            if (kb_On || tmr2_read() >= vsync_timeout) {
+                tmr2_stop();
+                return 0;
+            }
+        }
+        lcd_IntAcknowledge = 0x08;
+    }
+    uint32_t ticks = tmr2_read();
+    tmr2_stop();
+
     if (ticks < 100000UL) return 0;
     uint32_t dhz = (uint32_t)((48000000ULL * 40ULL) / ticks);
     if (dhz > 9999UL) dhz = 9999UL;
@@ -163,47 +214,49 @@ static bench_res_t run_benchmark(void) {
         ram_src[i] = (uint8_t)(i ^ 0x5A);
     }
 
-    /* 1. Flash Sequential Read (64 KB @ 0x020000) */
-    timer_Disable(1);
-    timer_Set(1, 0);
-    timer_Enable(1, TIMER_CPU, TIMER_NOINT, TIMER_UP);
-    r.flash_crc = flash_scan_crc(65536UL);
-    uint32_t f_ticks = timer_GetSafe(1, TIMER_UP);
-    timer_Disable(1);
+    if (kb_On) return r;
+
+    /* 1. Flash Sequential Read (16 KB @ 0x020000) */
+    tmr2_start();
+    r.flash_crc = flash_scan_crc(16384UL);
+    uint32_t f_ticks = tmr2_read();
+    tmr2_stop();
     if (f_ticks > 0) {
-        r.flash_kbps = (uint32_t)((64ULL * 48000000ULL) / f_ticks);
+        r.flash_kbps = (uint32_t)((16ULL * 48000000ULL) / f_ticks);
     }
 
+    if (kb_On) return r;
+
     /* 2. SRAM Copy Bandwidth (64 * 2 KB = 128 KB) */
-    timer_Disable(1);
-    timer_Set(1, 0);
-    timer_Enable(1, TIMER_CPU, TIMER_NOINT, TIMER_UP);
+    tmr2_start();
     volatile uint8_t sink = 0;
     for (uint8_t k = 0; k < 64; k++) {
         memcpy(ram_dst, ram_src, sizeof(ram_dst));
         sink ^= ram_dst[(uint16_t)k * 17U];
     }
     (void)sink;
-    uint32_t r_ticks = timer_GetSafe(1, TIMER_UP);
-    timer_Disable(1);
+    uint32_t r_ticks = tmr2_read();
+    tmr2_stop();
     if (r_ticks > 0) {
         r.ram_kbps = (uint32_t)((128ULL * 48000000ULL) / r_ticks);
     }
 
+    if (kb_On) return r;
+
     /* 3. eZ80 ALU Integer Loop (20,000 MAC ops) */
-    timer_Disable(1);
-    timer_Set(1, 0);
-    timer_Enable(1, TIMER_CPU, TIMER_NOINT, TIMER_UP);
+    tmr2_start();
     volatile uint24_t acc = 1;
     for (uint16_t it = 0; it < 20000U; it++) {
         acc = (acc * 33U) + it + 7U;
     }
     (void)acc;
-    uint32_t a_ticks = timer_GetSafe(1, TIMER_UP);
-    timer_Disable(1);
+    uint32_t a_ticks = tmr2_read();
+    tmr2_stop();
     if (a_ticks > 0) {
         r.alu_kops = (uint32_t)((20000ULL * 48000ULL) / a_ticks);
     }
+
+    if (kb_On) return r;
 
     /* 4. Real VSYNC LCD Refresh Rate */
     r.lcd_dhz = measure_lcd_dhz();
@@ -212,22 +265,7 @@ static bench_res_t run_benchmark(void) {
 }
 
 static void restore_lcd_factory(void) {
-    if (custom_vsync_active) {
-        lcd_Init();
-        lcd_SetNormalFrameRateControl(LCD_FRCTRL_DEFAULT);
-        lcd_SetNormalBackPorchControl(LCD_BP_DEFAULT);
-        lcd_SetRamInterface(LCD_RAMCTRL1_DEFAULT);
-        lcd_Cleanup();
-        custom_vsync_active = false;
-    }
     memcpy((void *)&lcd_Timing0, &orig_timing, sizeof(orig_timing));
-}
-
-static uint16_t shrink_porch(uint16_t v, uint8_t pct, uint8_t min_v) {
-    uint16_t nv = (v * pct) / 100U;
-    if (nv < min_v) nv = min_v;
-    if (nv > 255U) nv = 255U;
-    return nv;
 }
 
 static void apply_lcd_preset(uint8_t preset) {
@@ -235,48 +273,27 @@ static void apply_lcd_preset(uint8_t preset) {
     pl111_timing_t t = orig_timing;
 
     if (preset == 0) {
-        /* Bus Boost (~45-50 Hz): extra vertical porch cuts DMA memory bus load */
+        /* Bus Boost (~48 Hz): extra vertical porch cuts DMA memory bus load */
         uint16_t vfp = (uint16_t)t.VFP + 80U;
         t.VFP = (vfp > 250U) ? 250U : (uint8_t)vfp;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (preset == 2) {
-        /* OC Fast (~75 Hz): trim horizontal/vertical porches by 45% */
-        t.HFP = (uint8_t)shrink_porch(t.HFP, 55, 4);
-        t.HBP = (uint8_t)shrink_porch(t.HBP, 55, 4);
-        t.VFP = (uint8_t)shrink_porch(t.VFP, 50, 2);
-        t.VBP = (uint8_t)shrink_porch(t.VBP, 50, 2);
+        /* OC Fast (~75 Hz): trim horizontal/vertical porches safely */
+        t.HFP = 55;
+        t.HBP = 45;
+        t.VFP = 135;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (preset == 3) {
-        /* OC Ultra: aggressive porch reduction + step PCD down by 1 if > 0 */
-        t.HFP = 3;
-        t.HBP = 3;
-        t.VFP = 2;
-        t.VBP = 2;
-        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
-        if (!t.BCD && pcd > 0) {
-            pcd--;
-            t.PCD_LO = pcd & 0x1F;
-            t.PCD_HI = pcd >> 5;
-        }
+        /* OC Ultra (~89 Hz*): tighter porches */
+        t.HFP = 40;
+        t.HBP = 30;
+        t.VFP = 100;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     } else if (preset >= 4) {
-        /* VSYNC + ST7789 FRCTRL2 105 Hz panel clock */
-        lcd_Init();
-        lcd_SetNormalFrameRateControl(LCD_RTN_282 | LCD_NL_DEFAULT);
-        lcd_SetNormalBackPorchControl(4);
-        lcd_SetRamInterface(LCD_DM_VSYNC | LCD_RAM_RGB);
-        lcd_Cleanup();
-        custom_vsync_active = true;
-        t.HFP = 4;
-        t.HBP = 4;
-        t.VFP = 2;
-        t.VBP = 2;
-        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
-        if (!t.BCD && pcd > 0) {
-            pcd--;
-            t.PCD_LO = pcd & 0x1F;
-            t.PCD_HI = pcd >> 5;
-        }
+        /* OC Max (~103 Hz*): minimal safe RGB porches */
+        t.HFP = 28;
+        t.HBP = 20;
+        t.VFP = 70;
         memcpy((void *)&lcd_Timing0, &t, sizeof(t));
     }
 }
@@ -285,7 +302,7 @@ static bool apply_wait_states_safe(uint8_t ws) {
     if (ws < 1) ws = 1;
     if (ws > 4) ws = 4;
     FLASH_WS_REG = ws;
-    uint32_t chk = flash_scan_crc(65536UL);
+    uint32_t chk = flash_scan_crc(16384UL);
     if (chk != ref_flash_crc) {
         FLASH_WS_REG = 3;
         return false;
@@ -332,9 +349,32 @@ static const char *lcd_preset_label(uint8_t p) {
         case 0: return "BusBoost ~48Hz";
         case 1: return "Stock 60-65Hz";
         case 2: return "OC Fast ~75Hz";
-        case 3: return "OC Ultra ~90Hz*";
-        case 4: return "VSYNC 105Hz*";
+        case 3: return "OC Ultra ~89Hz*";
+        case 4: return "OC Max ~103Hz*";
         default: return "Stock";
+    }
+}
+
+/* Never let gfx_SwapDraw() hang if a display timing stopped PL111 LNBU */
+static void safe_swap_draw(void) {
+    const uint32_t lnbu_timeout = 3840000UL; /* 80 ms @ 48 MHz */
+    if (!(lcd_IntStatus & 0x04)) {
+        tmr2_start();
+        while (!(lcd_IntStatus & 0x04)) {
+            if (kb_On) {
+                tmr2_stop();
+                return;
+            }
+            if (tmr2_read() >= lnbu_timeout) {
+                tmr2_stop();
+                restore_lcd_factory();
+                break;
+            }
+        }
+        tmr2_stop();
+    }
+    if (lcd_IntStatus & 0x04) {
+        gfx_SwapDraw();
     }
 }
 
@@ -398,7 +438,7 @@ static void draw_ui(void) {
     gfx_SetTextBGColor(COL_CARD);
 
     gfx_SetTextFGColor(COL_BRIGHT);
-    gfx_PrintStringXY("48MHz TIMER1 BENCHMARK", 12, 152);
+    gfx_PrintStringXY("48MHz TIMER2 BENCHMARK", 12, 152);
     if (cur_bench.valid) {
         gfx_SetTextFGColor(COL_WHITE);
         snprintf(buf, sizeof(buf), "Flash:%lu KB/s (Base %lu)",
@@ -426,28 +466,34 @@ static void draw_ui(void) {
     gfx_SetTextFGColor(COL_YELLOW);
     gfx_PrintStringXY(status_msg, 6, 220);
     gfx_SetTextFGColor(COL_GRAY);
-    gfx_PrintStringXY("[ENT]Set [Y=]Bench [2nd]Save [DEL]Rst", 6, 230);
-    gfx_SwapDraw();
+    gfx_PrintStringXY("[ENT]Set [Y=]Bnc [2nd]Sav [CLR/ON]Exit", 6, 230);
+    safe_swap_draw();
 }
 
 static bool confirm_keep_timing(void) {
     snprintf(status_msg, sizeof(status_msg), "KEEP LCD TIMING? [ENTER]=YES (4s!)");
     draw_ui();
-    timer_Disable(1);
-    timer_Set(1, 0);
-    timer_Enable(1, TIMER_CPU, TIMER_NOINT, TIMER_UP);
-    /* Wait up to 4 seconds (48,000,000 * 4 ticks) */
-    while (timer_GetSafe(1, TIMER_UP) < 192000000UL) {
+    bool saw_release = false;
+    tmr2_start();
+    /* Wait up to 4 seconds (48,000,000 * 4 ticks) for a fresh [ENTER] press */
+    while (tmr2_read() < 192000000UL) {
+        if (kb_On) {
+            tmr2_stop();
+            return false;
+        }
         kb_Scan();
-        if (kb_Data[6] & kb_Enter) {
-            timer_Disable(1);
+        bool ent_down = (kb_Data[6] & kb_Enter) != 0;
+        if (!ent_down) {
+            saw_release = true;
+        } else if (saw_release) {
+            tmr2_stop();
             return true;
         }
         if ((kb_Data[6] & kb_Clear) || kb_On) {
             break;
         }
     }
-    timer_Disable(1);
+    tmr2_stop();
     return false;
 }
 
@@ -456,18 +502,23 @@ int main(void) {
     kb_ClearOnLatch();
 
     orig_wait_states = FLASH_WS_REG;
-    memcpy(&orig_timing, (const void *)&lcd_Timing0, sizeof(orig_timing));
-    ref_flash_crc = flash_scan_crc(65536UL);
-
     load_cfg();
+
     gfx_Begin();
     gfx_SetDrawBuffer();
     init_palette();
+    /* Snapshot GraphX active 8bpp timing AFTER gfx_Begin() swaps TI-OS timing */
+    memcpy(&orig_timing, (const void *)&lcd_Timing0, sizeof(orig_timing));
 
-    /* Measure baseline with current defaults */
-    base_bench = run_benchmark();
-    cur_bench = base_bench;
+    /* Draw initial UI FIRST so the screen responds immediately */
     draw_ui();
+
+    ref_flash_crc = flash_scan_crc(16384UL);
+    if (!kb_On) {
+        base_bench = run_benchmark();
+        cur_bench = base_bench;
+        draw_ui();
+    }
 
     uint8_t prev_up = 0, prev_dn = 0, prev_lt = 0, prev_rt = 0;
     uint8_t prev_ent = 0, prev_y = 0, prev_2nd = 0, prev_del = 0;
@@ -521,6 +572,7 @@ int main(void) {
         }
         if (ent && !prev_ent) {
             bool ws_ok = apply_wait_states_safe(cfg.wait_states);
+            bool reverted = false;
             if (!ws_ok) {
                 cfg.wait_states = 3;
                 snprintf(status_msg, sizeof(status_msg), "Flash CRC ERR at WS! Reverted to 3.");
@@ -530,18 +582,21 @@ int main(void) {
                     if (!confirm_keep_timing()) {
                         cfg.lcd_preset = 1;
                         restore_lcd_factory();
+                        reverted = true;
                         snprintf(status_msg, sizeof(status_msg), "Reverted to Stock LCD timing.");
-                    } else {
-                        snprintf(status_msg, sizeof(status_msg), "Applied! Measuring bench...");
                     }
-                } else {
-                    snprintf(status_msg, sizeof(status_msg), "Applied OC settings! Benchmarking...");
+                }
+                if (!reverted) {
+                    snprintf(status_msg, sizeof(status_msg), "Applied! Benchmarking...");
+                    draw_ui();
                 }
             }
             cur_bench = run_benchmark();
-            snprintf(status_msg, sizeof(status_msg), "Applied! %luKB/s | %u.%uHz",
-                     (unsigned long)cur_bench.flash_kbps,
-                     (unsigned)(cur_bench.lcd_dhz / 10), (unsigned)(cur_bench.lcd_dhz % 10));
+            if (ws_ok && !reverted) {
+                snprintf(status_msg, sizeof(status_msg), "Applied! %luKB/s | %u.%uHz",
+                         (unsigned long)cur_bench.flash_kbps,
+                         (unsigned)(cur_bench.lcd_dhz / 10), (unsigned)(cur_bench.lcd_dhz % 10));
+            }
             dirty = true;
         }
         if (yeq && !prev_y) {
@@ -585,9 +640,12 @@ int main(void) {
         if (dirty) {
             draw_ui();
         }
-        delay(12);
+        if (safe_idle_ms(12)) {
+            break;
+        }
     }
 
+    tmr2_stop();
     restore_lcd_factory();
     FLASH_WS_REG = orig_wait_states;
     kb_Reset();
