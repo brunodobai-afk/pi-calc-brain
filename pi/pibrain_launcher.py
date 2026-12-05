@@ -237,6 +237,14 @@ def scan_games(user_games_dir: str) -> List[GameEntry]:
     )
     entries.append(
         GameEntry(
+            title="Overclock (Pi & CE)",
+            kind="overclock",
+            path="",
+            subtitle="Pi 3B MHz + CE Hardware",
+        )
+    )
+    entries.append(
+        GameEntry(
             title="PIBos App Store",
             kind="appstore",
             path="",
@@ -318,6 +326,8 @@ def _pibos_cover_theme(entry: GameEntry) -> Tuple[Tuple[int, int, int], Tuple[in
         return (12, 34, 24), PIBOS_ACCENT, "gear"
     if k == "pibfetch":
         return (12, 40, 28), PIBOS_GLOW, "fetch"
+    if k == "overclock":
+        return (18, 44, 24), (176, 255, 160), "bolt"
     if k == "appstore":
         return (44, 24, 16), (255, 168, 92), "store"
     if k == "wifi_cfg":
@@ -394,6 +404,18 @@ def _draw_pibos_glyph(
     elif icon == "gauge":
         d.arc([x0 + q - 1, y0 + q, x1 - q + 1, y1 - q + 2], 180, 360, fill=fg, width=w_line)
         d.line([x0 + m, y1 - q - 1, x1 - q - 1, y0 + q + 2], fill=(255, 225, 115), width=w_line)
+    elif icon == "bolt":
+        d.polygon(
+            [
+                (x0 + m + 2, y0 + q - 1),
+                (x0 + q + 1, y0 + m + 1),
+                (x0 + m, y0 + m + 1),
+                (x0 + m - 2, y1 - q + 1),
+                (x1 - q - 1, y0 + m - 1),
+                (x0 + m, y0 + m - 1),
+            ],
+            fill=fg,
+        )
     else:
         d.rounded_rectangle([x0 + q - 1, y0 + q + 1, x1 - q + 1, y1 - q - 1], radius=2, outline=fg, width=w_line)
         d.line([x0 + q + 2, y0 + m, x0 + q + 5, y0 + m], fill=fg, width=1)
@@ -821,6 +843,17 @@ def launch_entry(link: CalcLink, entry: GameEntry, user_games_dir: str, ip_addr:
             run_pibfetch_app(link, storage_path=user_games_dir)
         except Exception as exc:
             show_message_screen(link, "PibFetch Error", [str(exc), "", "Press [CLEAR] to go back."])
+        link.prev_frame = None
+        return
+
+    if entry.kind == "overclock":
+        try:
+            from pibrain_oc import run_overclock_app
+
+            link.prev_frame = None
+            run_overclock_app(link)
+        except Exception as exc:
+            show_message_screen(link, "Overclock Error", [str(exc), "", "Press [CLEAR] to go back."])
         link.prev_frame = None
         return
 

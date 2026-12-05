@@ -3,12 +3,15 @@
  */
 
 #include <compression.h>
+#include <fileioc.h>
 #include <graphx.h>
 #include <keypadc.h>
+#include <lcddrvce.h>
 #include <srldrvce.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/lcd.h>
 #include <tice.h>
 
 extern void asm_row_3to4(uint8_t *dst, const uint8_t *src, uint8_t groups_x);
@@ -22,8 +25,47 @@ extern void asm_row_3to10(uint8_t *dst, const uint8_t *src, uint8_t groups_x);
 #define SRL_BUF_SIZE     24576
 #define MAX_PKT_PAYLOAD  10240
 #define SCRATCH_SIZE     8192
-#define READ_CHUNK_SIZE  512
+#define READ_CHUNK_SIZE  1024
 #define EARLY_ACK_CAP    8192
+
+#define FLASH_WS_REG     (*(volatile uint8_t *)0xE00305)
+#define OC_VAR_NAME      "PIBOCFG"
+#define OC_MAGIC         "PBOC"
+
+#define USB_TURBO_INIT_FLAGS \
+    (USB_USE_OS_HEAP | USB_INIT_FLSZ_256 | USB_INIT_ASST_0 \
+     | USB_INIT_EOF1_3 | USB_INIT_EOF2_0 | USB_INIT_UNKNOWN)
+
+typedef struct __attribute__((packed)) {
+    char    magic[4];
+    uint8_t version;
+    uint8_t wait_states;
+    uint8_t lcd_preset;
+    uint8_t usb_mode;
+} pb_oc_cfg_t;
+
+typedef struct __attribute__((packed)) {
+    uint32_t pad0 : 2;
+    uint32_t PPL  : 6;
+    uint32_t HSW  : 8;
+    uint32_t HFP  : 8;
+    uint32_t HBP  : 8;
+    uint32_t LPP  : 10;
+    uint32_t VSW  : 6;
+    uint32_t VFP  : 8;
+    uint32_t VBP  : 8;
+    uint32_t PCD_LO : 5;
+    uint32_t CLKSEL : 1;
+    uint32_t ACB    : 5;
+    uint32_t IVS    : 1;
+    uint32_t IHS    : 1;
+    uint32_t IPC    : 1;
+    uint32_t IOE    : 1;
+    uint32_t pad1   : 1;
+    uint32_t CPL    : 10;
+    uint32_t BCD    : 1;
+    uint32_t PCD_HI : 5;
+} pl111_timing_t;
 
 #define PB_MAGIC0        0x50 /* 'P' */
 #define PB_MAGIC1        0x42 /* 'B' */
@@ -152,6 +194,95 @@ static void reset_rx_parser(void) {
     rx_idle_ticks = 0;
 }
 
+static pl111_timing_t orig_lcd_timing;
+static bool oc_vsync_used = false;
+static pb_oc_cfg_t oc_cfg = { "PBOC", 1, 3, 1, 1 };
+
+static void load_and_apply_oc(void) {
+    memcpy(&orig_lcd_timing, (const void *)&lcd_Timing0, sizeof(orig_lcd_timing));
+    /* Hold [MODE] on launch for pure stock safety fallback */
+    kb_Scan();
+    if (kb_Data[1] & kb_Mode) {
+        oc_cfg.wait_states = 3;
+        oc_cfg.lcd_preset = 1;
+        oc_cfg.usb_mode = 0;
+        return;
+    }
+
+    uint8_t h = ti_Open(OC_VAR_NAME, "r");
+    if (h) {
+        pb_oc_cfg_t tmp;
+        if (ti_Read(&tmp, sizeof(tmp), 1, h) == 1 &&
+            memcmp(tmp.magic, OC_MAGIC, 4) == 0 &&
+            tmp.version == 1) {
+            if (tmp.wait_states >= 1 && tmp.wait_states <= 4) oc_cfg.wait_states = tmp.wait_states;
+            if (tmp.lcd_preset <= 4) oc_cfg.lcd_preset = tmp.lcd_preset;
+            if (tmp.usb_mode <= 1) oc_cfg.usb_mode = tmp.usb_mode;
+        }
+        ti_Close(h);
+    }
+
+    FLASH_WS_REG = oc_cfg.wait_states;
+    pl111_timing_t t = orig_lcd_timing;
+    if (oc_cfg.lcd_preset == 0) {
+        uint16_t vfp = (uint16_t)t.VFP + 80U;
+        t.VFP = (vfp > 250U) ? 250U : (uint8_t)vfp;
+        memcpy((void *)&lcd_Timing0, &t, sizeof(t));
+    } else if (oc_cfg.lcd_preset == 2) {
+        uint16_t hfp = ((uint16_t)t.HFP * 55U) / 100U;
+        uint16_t hbp = ((uint16_t)t.HBP * 55U) / 100U;
+        uint16_t vfp = ((uint16_t)t.VFP * 50U) / 100U;
+        uint16_t vbp = ((uint16_t)t.VBP * 50U) / 100U;
+        t.HFP = (uint8_t)(hfp < 4U ? 4U : hfp);
+        t.HBP = (uint8_t)(hbp < 4U ? 4U : hbp);
+        t.VFP = (uint8_t)(vfp < 2U ? 2U : vfp);
+        t.VBP = (uint8_t)(vbp < 2U ? 2U : vbp);
+        memcpy((void *)&lcd_Timing0, &t, sizeof(t));
+    } else if (oc_cfg.lcd_preset == 3) {
+        t.HFP = 3;
+        t.HBP = 3;
+        t.VFP = 2;
+        t.VBP = 2;
+        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
+        if (!t.BCD && pcd > 0) {
+            pcd--;
+            t.PCD_LO = pcd & 0x1F;
+            t.PCD_HI = pcd >> 5;
+        }
+        memcpy((void *)&lcd_Timing0, &t, sizeof(t));
+    } else if (oc_cfg.lcd_preset >= 4) {
+        lcd_Init();
+        lcd_SetNormalFrameRateControl(LCD_RTN_282 | LCD_NL_DEFAULT);
+        lcd_SetNormalBackPorchControl(4);
+        lcd_SetRamInterface(LCD_DM_VSYNC | LCD_RAM_RGB);
+        lcd_Cleanup();
+        oc_vsync_used = true;
+        t.HFP = 4;
+        t.HBP = 4;
+        t.VFP = 2;
+        t.VBP = 2;
+        uint8_t pcd = (uint8_t)((t.PCD_HI << 5) | t.PCD_LO);
+        if (!t.BCD && pcd > 0) {
+            pcd--;
+            t.PCD_LO = pcd & 0x1F;
+            t.PCD_HI = pcd >> 5;
+        }
+        memcpy((void *)&lcd_Timing0, &t, sizeof(t));
+    }
+}
+
+static void restore_oc_timing(void) {
+    if (oc_vsync_used) {
+        lcd_Init();
+        lcd_SetNormalFrameRateControl(LCD_FRCTRL_DEFAULT);
+        lcd_SetNormalBackPorchControl(LCD_BP_DEFAULT);
+        lcd_SetRamInterface(LCD_RAMCTRL1_DEFAULT);
+        lcd_Cleanup();
+        oc_vsync_used = false;
+    }
+    memcpy((void *)&lcd_Timing0, &orig_lcd_timing, sizeof(orig_lcd_timing));
+}
+
 static void draw_waiting_screen(void) {
     if (link_active) return;
 
@@ -169,11 +300,11 @@ static void draw_waiting_screen(void) {
 
     gfx_SetTextScale(2, 2);
     gfx_SetTextFGColor(COL_WHITE);
-    gfx_PrintStringXY("PI-BRAIN v3.2", 60, 34);
+    gfx_PrintStringXY("PIBos USB v3.3", 48, 34);
 
     gfx_SetTextScale(1, 1);
     gfx_SetTextFGColor(COL_BORDER);
-    gfx_PrintStringXY("Wide-Res 64..320 + ASM 5x..1x", 44, 58);
+    gfx_PrintStringXY("Wide 64..320 + OC Profile Ready", 40, 58);
 
     gfx_SetColor(COL_BORDER);
     gfx_HorizLine_NoClip(28, 74, 264);
@@ -840,17 +971,20 @@ int main(void) {
 
     gfx_Begin();
     gfx_SetDrawScreen();
+    load_and_apply_oc();
     draw_waiting_screen();
     splash_dirty = false;
 
     const usb_standard_descriptors_t *desc = srl_GetCDCStandardDescriptors();
-    usb_error_t usb_err = usb_Init(handle_usb_event, NULL, desc, USB_DEFAULT_INIT_FLAGS);
+    usb_init_flags_t uflags = oc_cfg.usb_mode ? USB_TURBO_INIT_FLAGS : USB_DEFAULT_INIT_FLAGS;
+    usb_error_t usb_err = usb_Init(handle_usb_event, NULL, desc, uflags);
     if (usb_err != USB_SUCCESS) {
         open_error_code = (uint8_t)usb_err;
         draw_waiting_screen();
         while (!kb_On) {
             /* Continuous hardware keypad scan; zero busy-wait */
         }
+        restore_oc_timing();
         usb_Cleanup();
         kb_Reset();
         gfx_End();
@@ -901,7 +1035,8 @@ int main(void) {
                         continue;
                     }
                 } else {
-                    n = srl_Read(&srl, io_chunk, sizeof(io_chunk));
+                    size_t chunk_sz = oc_cfg.usb_mode ? READ_CHUNK_SIZE : 512U;
+                    n = srl_Read(&srl, io_chunk, chunk_sz);
                     if (n > 0) {
                         got_any = true;
                         rx_idle_ticks = 0;
@@ -950,6 +1085,7 @@ int main(void) {
     if (has_srl_device) {
         srl_Close(&srl);
     }
+    restore_oc_timing();
     usb_Cleanup();
     kb_Reset();
     gfx_End();

@@ -4,7 +4,7 @@
 
 NAME = PIBRAIN
 ICON = icon.png
-DESCRIPTION = "Pi-Brain USB Display v3"
+DESCRIPTION = "PIBos USB Display v3.3"
 COMPRESSED = YES
 COMPRESSED_MODE = zx0
 

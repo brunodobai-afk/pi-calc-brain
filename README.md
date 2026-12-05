@@ -8,7 +8,8 @@
   - `pibos-perf.service`: disables USB autosuspend (zero mid-frame TI-83 resets), sets `iw wlan0 power_save off`, tunes `vm`/`net.core` sysctls, and optimizes `ondemand` CPU scaling & `mq-deadline` SD scheduling.
   - `pibos-zram.service`: `512 MB` LZ4 compressed RAM swap (`priority 100`, zero microSD wear).
   - `Nice=-5` real-time priority on `pibos.service`.
-- **Clean Vertical Matrix-Obsidian UI:** Simple single vertical list (`[UP]/[DOWN]`), live clock (`HH:MM`), inspector artwork card, universal **`123` / `abc` / `ABC` / `SYM`** keypad modes, **`pibfetch`** (`USB KB/s`, `CPU%`, `RAM`, **`PiB-DLSS`**, **`FrameGen`**), **`PIBos App Store`**, **`Wi-Fi Settings`**, **`NetSurf`**, **`Ongezellig`**, and **`YouTube`**.
+- **Clean Vertical Matrix-Obsidian UI:** Simple single vertical list (`[UP]/[DOWN]`), live clock (`HH:MM`), inspector artwork card, universal **`123` / `abc` / `ABC` / `SYM`** keypad modes, **`pibfetch`** (`USB KB/s`, `CPU%`, `RAM`, **`PiB-DLSS`**, **`FrameGen`**), **`Overclock (Pi & CE)`**, **`PIBos App Store`**, **`Wi-Fi Settings`**, **`NetSurf`**, **`Ongezellig`**, and **`YouTube`**.
+- **Calculator Overclock & Hardware Lab (`SEND_TO_CALC/PIBOC.8xp`):** Native CE C/ASM overclock utility (`Flash Wait States 0xE00305` `4->3->2->1*`, PL111/ST7789 LCD timing `~48Hz BusBoost`..`105Hz VSYNC`, USB `ASST=0` + `1024B` burst profile saved in `PIBOCFG` for `PIBRAIN.8xp`) + **Raspberry Pi 3B Silicon Overclocker (`Overclock (Pi & CE)` in `PIBos`)** (`arm_freq` `1200..1450 MHz`, `core_freq`, `sdram_freq`, warranty-safe `over_voltage<=6`, live `vcgencmd` clock/volts/throttle monitor).
 
 ---
 

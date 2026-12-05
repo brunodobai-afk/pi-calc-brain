@@ -364,6 +364,211 @@ def _read_stdin_json() -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+_OC_BEGIN = "# >>> PIBOS OVERCLOCK >>>"
+_OC_END = "# <<< PIBOS OVERCLOCK <<<"
+
+
+def _find_config_txt() -> str:
+    for cand in ("/boot/firmware/config.txt", "/boot/config.txt"):
+        if os.path.isfile(cand):
+            return cand
+    return "/boot/firmware/config.txt"
+
+
+def parse_overclock_from_config(text: str) -> Dict[str, int]:
+    """Parse active PIBos overclock parameters (or defaults) from config.txt content."""
+    cfg = {
+        "arm_freq": 1200,
+        "core_freq": 400,
+        "sdram_freq": 450,
+        "over_voltage": 0,
+        "force_turbo": 0,
+        "temp_limit": 80,
+    }
+    block = text
+    if _OC_BEGIN in text and _OC_END in text:
+        block = text.split(_OC_BEGIN, 1)[1].split(_OC_END, 1)[0]
+    for raw in block.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if "=" not in line:
+            continue
+        k, v = (part.strip() for part in line.split("=", 1))
+        if k in cfg:
+            try:
+                cfg[k] = int(v, 0)
+            except ValueError:
+                pass
+    return cfg
+
+
+def update_config_overclock_text(cur_text: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate and insert/update the managed PIBos overclock block inside config.txt text."""
+    try:
+        arm = int(params.get("arm_freq", 1200))
+        core = int(params.get("core_freq", 400))
+        sdram = int(params.get("sdram_freq", 450))
+        ov = int(params.get("over_voltage", 0))
+        turbo = 1 if int(params.get("force_turbo", 0)) else 0
+        tlim = int(params.get("temp_limit", 80))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Invalid numeric overclock parameter."}
+
+    if not (1000 <= arm <= 1450):
+        return {"ok": False, "error": "arm_freq out of safe bounds (1000..1450 MHz)."}
+    if not (350 <= core <= 550):
+        return {"ok": False, "error": "core_freq out of safe bounds (350..550 MHz)."}
+    if not (400 <= sdram <= 550):
+        return {"ok": False, "error": "sdram_freq out of safe bounds (400..550 MHz)."}
+    if not (0 <= ov <= 6):
+        return {"ok": False, "error": "over_voltage capped at 0..6 (protects OTP fuse)."}
+    if not (70 <= tlim <= 85):
+        return {"ok": False, "error": "temp_limit out of bounds (70..85C)."}
+
+    lines = cur_text.splitlines()
+    cleaned: List[str] = []
+    in_block = False
+    for ln in lines:
+        st = ln.strip()
+        if st == _OC_BEGIN:
+            in_block = True
+            continue
+        if st == _OC_END:
+            in_block = False
+            continue
+        if not in_block:
+            cleaned.append(ln)
+    while cleaned and not cleaned[-1].strip():
+        cleaned.pop()
+
+    is_stock = arm <= 1200 and core <= 400 and sdram <= 450 and ov == 0 and turbo == 0
+    if not is_stock:
+        if cleaned:
+            cleaned.append("")
+        cleaned.extend(
+            [
+                _OC_BEGIN,
+                "[all]",
+                f"arm_freq={arm}",
+                f"core_freq={core}",
+                f"sdram_freq={sdram}",
+                f"over_voltage={ov}",
+                f"force_turbo={turbo}",
+                f"temp_limit={tlim}",
+                "initial_turbo=30",
+            ]
+        )
+        if sdram >= 525:
+            cleaned.append("sdram_schmoo=0x02000020")
+        cleaned.append(_OC_END)
+
+    new_text = "\n".join(cleaned) + "\n"
+    return {
+        "ok": True,
+        "text": new_text,
+        "config": {
+            "arm_freq": arm,
+            "core_freq": core,
+            "sdram_freq": sdram,
+            "over_voltage": ov,
+            "force_turbo": turbo,
+            "temp_limit": tlim,
+        },
+        "is_stock": is_stock,
+    }
+
+
+def _read_vcgencmd_mhz(clk: str) -> int:
+    vc = shutil.which("vcgencmd") or "/usr/bin/vcgencmd"
+    if not os.path.exists(vc):
+        return 0
+    r = _run_cap([vc, "measure_clock", clk], timeout=2.0)
+    m = re.search(r"=(\d+)", r.stdout or "")
+    if not m:
+        return 0
+    return int(round(int(m.group(1)) / 1_000_000.0))
+
+
+def _read_vcgencmd_str(arg: str) -> str:
+    vc = shutil.which("vcgencmd") or "/usr/bin/vcgencmd"
+    if not os.path.exists(vc):
+        return ""
+    r = _run_cap([vc, *arg.split()], timeout=2.0)
+    return (r.stdout or "").strip()
+
+
+def cmd_oc_status() -> Dict[str, Any]:
+    cfg_path = _find_config_txt()
+    cur_txt = ""
+    if os.path.isfile(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8", errors="ignore") as fp:
+                cur_txt = fp.read()
+        except OSError:
+            pass
+
+    cfg = parse_overclock_from_config(cur_txt)
+    arm_cur = _read_vcgencmd_mhz("arm")
+    if arm_cur == 0 and os.path.isfile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"):
+        try:
+            with open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r", encoding="utf-8") as fp:
+                arm_cur = int(fp.read().strip()) // 1000
+        except Exception:
+            pass
+    core_cur = _read_vcgencmd_mhz("core")
+    volt_raw = _read_vcgencmd_str("measure_volts core")
+    volt_m = re.search(r"=([\d.]+V)", volt_raw)
+    throt_raw = _read_vcgencmd_str("get_throttled")
+    throt_m = re.search(r"=(0x[0-9a-fA-F]+)", throt_raw)
+    throt_hex = throt_m.group(1) if throt_m else "0x0"
+
+    return {
+        "ok": True,
+        "config_path": cfg_path,
+        "config": cfg,
+        "live": {
+            "arm_mhz": arm_cur,
+            "core_mhz": core_cur,
+            "volts": volt_m.group(1) if volt_m else "1.20V",
+            "throttled": throt_hex,
+        },
+    }
+
+
+def cmd_oc_apply(payload: Dict[str, Any]) -> Dict[str, Any]:
+    cfg_path = _find_config_txt()
+    if not os.path.isfile(cfg_path):
+        return {"ok": False, "error": f"{cfg_path} not found."}
+    try:
+        with open(cfg_path, "r", encoding="utf-8", errors="ignore") as fp:
+            cur_txt = fp.read()
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)[:140]}
+
+    upd = update_config_overclock_text(cur_txt, payload)
+    if not upd.get("ok"):
+        return upd
+
+    tmp_path = cfg_path + ".pibos_tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as fp:
+            fp.write(str(upd["text"]))
+        os.replace(tmp_path, cfg_path)
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)[:140]}
+
+    st = cmd_oc_status()
+    st["message"] = "Saved to config.txt! Reboot Pi ([Y=]) to activate."
+    return st
+
+
+def cmd_system_reboot() -> Dict[str, Any]:
+    if shutil.which("systemd-run"):
+        subprocess.Popen(["systemd-run", "--on-active=1s", "systemctl", "reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["sh", "-c", "sleep 1 && reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True, "message": "Rebooting PIBos in 1s..."}
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
@@ -389,6 +594,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if sub == "wifi-quickfix":
         print(json.dumps(cmd_wifi_quickfix()))
+        return 0
+    if sub == "oc-status":
+        print(json.dumps(cmd_oc_status()))
+        return 0
+    if sub == "oc-apply":
+        print(json.dumps(cmd_oc_apply(_read_stdin_json())))
+        return 0
+    if sub == "system-reboot":
+        print(json.dumps(cmd_system_reboot()))
         return 0
     if sub == "apt-update":
         return cmd_apt_update()

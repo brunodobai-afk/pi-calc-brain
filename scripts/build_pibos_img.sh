@@ -145,6 +145,10 @@ cp -f "${REPO_ROOT}/pi/games/"* "${BOOT_PIBOS}/games/"
 if compgen -G "${REPO_ROOT}/pi/drop_games/*" >/dev/null; then
   cp -rf "${REPO_ROOT}/pi/drop_games/"* "${BOOT_PIBOS}/drop_games/"
 fi
+if compgen -G "${REPO_ROOT}/SEND_TO_CALC/*.8xp" >/dev/null; then
+  mkdir -p "${BOOT_PIBOS}/calc_files"
+  cp -f "${REPO_ROOT}/SEND_TO_CALC/"*.8xp "${BOOT_PIBOS}/calc_files/"
+fi
 # Leave media excluded if absent; enable SSH & skip cloud-init cleanly on bootfs
 touch "${MNT}${BOOT_REL}/ssh"
 

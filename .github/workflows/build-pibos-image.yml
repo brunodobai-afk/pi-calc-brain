@@ -57,5 +57,7 @@ jobs:
           gh release create "${TAG}" \
             dist/PIBos-arm64-rpi3.img.xz \
             dist/PIBos-arm64-rpi3.img.xz.sha256 \
-            --title "PIBos 1.0 (Matrix ARM64 - Flashable Pi 3B Image)" \
-            --notes "Bare-minimum stripped ARM64 Raspberry Pi image branded **PIBos**, with HDMI Matrix Calculator boot splash, performance/ZRAM daemons, USB launcher, Wi-Fi Settings, App Store, pibfetch, NetSurf, Ongezellig player, Freedoom (DOOM), and OpenArena preinstalled. Default login: \`pibos\` / \`pibos\`."
+            SEND_TO_CALC/PIBRAIN.8xp \
+            SEND_TO_CALC/PIBOC.8xp \
+            --title "PIBos 1.0 (Matrix ARM64 - Flashable Pi 3B Image + Calc Tools)" \
+            --notes "Bare-minimum stripped ARM64 Raspberry Pi image branded **PIBos**, with HDMI Matrix Calculator boot splash, performance/ZRAM daemons, USB launcher, Wi-Fi Settings, App Store, pibfetch, **Overclock (Pi 3B & CE)**, NetSurf, Ongezellig player, Freedoom (DOOM), and OpenArena preinstalled. Includes \`PIBRAIN.8xp\` (v3.3) and \`PIBOC.8xp\` (TI-83 CE Overclock & Bench). Default login: \`pibos\` / \`pibos\`."
