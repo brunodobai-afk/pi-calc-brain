@@ -85,11 +85,15 @@ mkdir -p /etc/X11
 printf 'allowed_users=anybody\nneeds_root_rights=yes\n' > /etc/X11/Xwrapper.config 2>/dev/null || true
 if [[ -f /boot/firmware/cmdline.txt ]]; then
   CMD_CUR="$(tr -d '\r\n' < /boot/firmware/cmdline.txt)"
-  if ! grep -q "video=HDMI-A-1:" <<<"${CMD_CUR}"; then
-    CMD_CUR="${CMD_CUR} video=HDMI-A-1:640x480@60D"
-    printf '%s\n' "${CMD_CUR}" > /boot/firmware/cmdline.txt 2>/dev/null || true
+  CMD_NEW="${CMD_CUR}"
+  grep -q "video=HDMI-A-1:" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} video=HDMI-A-1:640x480@60D"
+  grep -q "brcmfmac.roamoff=" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} brcmfmac.roamoff=1"
+  grep -q "brcmfmac.feature_disable=" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} brcmfmac.feature_disable=0x82000"
+  if [[ "${CMD_NEW}" != "${CMD_CUR}" ]]; then
+    printf '%s\n' "${CMD_NEW}" > /boot/firmware/cmdline.txt 2>/dev/null || true
   fi
 fi
+printf 'options brcmfmac roamoff=1 feature_disable=0x82000\n' > /etc/modprobe.d/pibrain-brcmfmac.conf 2>/dev/null || true
 command -v iw >/dev/null 2>&1 && iw dev wlan0 set power_save off >/dev/null 2>&1 || true
 
 printf '%s\n' "${NEW_HASH}" > "${STAMP_FILE}"

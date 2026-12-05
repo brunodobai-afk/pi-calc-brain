@@ -17,11 +17,69 @@ import sys
 import urllib.request
 
 STAMP_PATH = "/opt/pibrain/.tools_v32"
+WIFI_STAMP_PATH = "/opt/pibrain/.wifi_v33"
 JUST_UPDATED_PATH = "/opt/pibrain/.just_updated"
 BOOT_LOG_PATH = "/opt/pibrain/bootstrap.log"
 XWRAPPER_PATH = "/etc/X11/Xwrapper.config"
+CMDLINE_PATH = "/boot/firmware/cmdline.txt"
 YTDLP_DST = "/usr/local/bin/yt-dlp"
 YTDLP_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+
+BRCMFMAC_MODPROBE_CONF = "options brcmfmac roamoff=1 feature_disable=0x82000\n"
+NM_WIFI_CONF = (
+    "[connection]\n"
+    "wifi.powersave = 2\n"
+    "connection.autoconnect-retries = 0\n\n"
+    "[device]\n"
+    "wifi.scan-rand-mac-address = no\n"
+)
+NM_DISPATCHER_SCRIPT = (
+    "#!/usr/bin/env bash\n"
+    "case \"${1:-}:${2:-}\" in\n"
+    "  wlan0:up|wlan0:dhcp4-change|wlan0:connectivity-change)\n"
+    "    command -v iw >/dev/null 2>&1 && iw dev wlan0 set power_save off >/dev/null 2>&1 || true\n"
+    "    ;;\n"
+    "esac\n"
+)
+KEEPALIVE_SCRIPT = (
+    "#!/usr/bin/env bash\n"
+    "set -u\n"
+    "command -v rfkill >/dev/null 2>&1 && rfkill unblock wifi >/dev/null 2>&1 || true\n"
+    "command -v iw >/dev/null 2>&1 && iw dev wlan0 set power_save off >/dev/null 2>&1 || true\n"
+    "ip link show wlan0 >/dev/null 2>&1 || exit 0\n"
+    "if ip -4 route show default 2>/dev/null | grep -q 'dev wlan0'; then\n"
+    "  exit 0\n"
+    "fi\n"
+    "if ip -4 addr show dev eth0 2>/dev/null | grep -q 'inet '; then\n"
+    "  exit 0\n"
+    "fi\n"
+    "if command -v nmcli >/dev/null 2>&1; then\n"
+    "  state=\"$(nmcli -t -f DEVICE,STATE device 2>/dev/null | awk -F: '$1==\"wlan0\"{print $2; exit}')\"\n"
+    "  if [[ \"${state}\" == \"disconnected\" ]]; then\n"
+    "    nmcli -w 10 device connect wlan0 >/dev/null 2>&1 || true\n"
+    "  fi\n"
+    "elif command -v wpa_cli >/dev/null 2>&1; then\n"
+    "  wpa_cli -i wlan0 reconnect >/dev/null 2>&1 || true\n"
+    "fi\n"
+)
+KEEPALIVE_SERVICE = (
+    "[Unit]\n"
+    "Description=Pi-Brain Wi-Fi Power-Save Off & Auto-Reconnect Check\n"
+    "After=network.target NetworkManager.service\n\n"
+    "[Service]\n"
+    "Type=oneshot\n"
+    "ExecStart=/usr/local/sbin/pibrain-wifi-keepalive.sh\n"
+)
+KEEPALIVE_TIMER = (
+    "[Unit]\n"
+    "Description=Run Pi-Brain Wi-Fi keepalive periodically\n\n"
+    "[Timer]\n"
+    "OnBootSec=20s\n"
+    "OnUnitActiveSec=45s\n"
+    "AccuracySec=5s\n\n"
+    "[Install]\n"
+    "WantedBy=timers.target\n"
+)
 
 
 def _xwrapper_ok() -> bool:
@@ -76,7 +134,100 @@ def _log(msg: str) -> None:
         pass
 
 
-def _sync_root_helpers() -> None:
+def _write_if_changed(path: str, content: str, mode: int = 0o644) -> bool:
+    """Atomically writes UTF-8 text if absent or different; returns True if updated."""
+    raw = content.encode("utf-8")
+    try:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        if os.path.isfile(path):
+            with open(path, "rb") as fp:
+                if fp.read() == raw:
+                    return False
+        with open(path, "wb") as fp:
+            fp.write(raw)
+        os.chmod(path, mode)
+        return True
+    except OSError:
+        return False
+
+
+def _ensure_cmdline_flags(flags: tuple[str, ...], path: str = CMDLINE_PATH) -> bool:
+    """Appends missing kernel parameters to cmdline.txt cleanly without duplicates."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as fp:
+            cur = fp.read().replace("\r", "").replace("\n", " ").strip()
+    except OSError:
+        return False
+    tokens = cur.split()
+    changed = False
+    for flag in flags:
+        key = flag.split("=", 1)[0]
+        if key == "video" and flag.startswith("video=HDMI-A-1:"):
+            present = any(t.startswith("video=HDMI-A-1:") for t in tokens)
+        else:
+            present = any(t == flag or t.startswith(key + "=") for t in tokens)
+        if not present:
+            tokens.append(flag)
+            changed = True
+    if not changed:
+        return False
+    try:
+        with open(path, "w", encoding="utf-8", newline="\n") as fp:
+            fp.write(" ".join(tokens) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def _ensure_gai_ipv4_first(path: str = "/etc/gai.conf") -> bool:
+    """Prefers IPv4 A records over IPv6 AAAA in getaddrinfo() while keeping IPv6 usable."""
+    target_line = "precedence ::ffff:0:0/96  100"
+    try:
+        lines = []
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8", errors="ignore") as fp:
+                lines = fp.read().splitlines()
+        out = []
+        found_active = False
+        uncommented = False
+        for ln in lines:
+            st = ln.strip()
+            if st and not st.startswith("#") and st.split() == target_line.split():
+                found_active = True
+            if not uncommented and st.startswith("#") and st.lstrip("#").strip().split() == target_line.split():
+                out.append(target_line)
+                found_active = True
+                uncommented = True
+            else:
+                out.append(ln)
+        if found_active and not uncommented:
+            return False
+        if not found_active:
+            out.append(target_line)
+        return _write_if_changed(path, "\n".join(out) + "\n", 0o644)
+    except OSError:
+        return False
+
+
+def _run_quiet(cmd: list[str], timeout: float = 3.0) -> int:
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+        return res.returncode
+    except Exception:
+        return -1
+
+
+def _sync_root_helpers() -> bool:
     src_upd = "/boot/firmware/pibrain/pibrain-update.sh"
     dst_upd = "/usr/local/bin/pibrain-update.sh"
     if os.path.isfile(src_upd):
@@ -93,66 +244,109 @@ def _sync_root_helpers() -> None:
                 os.chmod(dst_upd, 0o755)
         except OSError:
             pass
-    nm_conf = "/etc/NetworkManager/conf.d/pibrain-wifi-powersave-off.conf"
-    if os.path.isdir("/etc/NetworkManager/conf.d") and not os.path.exists(nm_conf):
-        try:
-            with open(nm_conf, "w", encoding="utf-8") as fp:
-                fp.write("[connection]\nwifi.powersave = 2\n")
-        except OSError:
-            pass
+
+    changed = False
+    changed |= _write_if_changed("/etc/modprobe.d/pibrain-brcmfmac.conf", BRCMFMAC_MODPROBE_CONF, 0o644)
+    changed |= _ensure_cmdline_flags(
+        ("brcmfmac.roamoff=1", "brcmfmac.feature_disable=0x82000", "video=HDMI-A-1:640x480@60D")
+    )
+    if os.path.isdir("/etc/NetworkManager/conf.d"):
+        changed |= _write_if_changed(
+            "/etc/NetworkManager/conf.d/pibrain-wifi-powersave-off.conf", NM_WIFI_CONF, 0o644
+        )
+        changed |= _write_if_changed(
+            "/etc/NetworkManager/dispatcher.d/99-pibrain-wifi", NM_DISPATCHER_SCRIPT, 0o755
+        )
+    _ensure_gai_ipv4_first()
+    changed |= _write_if_changed("/usr/local/sbin/pibrain-wifi-keepalive.sh", KEEPALIVE_SCRIPT, 0o755)
+    changed |= _write_if_changed("/etc/systemd/system/pibrain-wifi-keepalive.service", KEEPALIVE_SERVICE, 0o644)
+    changed |= _write_if_changed("/etc/systemd/system/pibrain-wifi-keepalive.timer", KEEPALIVE_TIMER, 0o644)
+
     iw_bin = shutil.which("iw")
     if iw_bin:
+        _run_quiet([iw_bin, "dev", "wlan0", "set", "power_save", "off"], timeout=1.5)
+    return changed
+
+
+def apply_wifi_fix() -> None:
+    """Applies live Wi-Fi stability rules cleanly in background without blocking USB boot."""
+    _sync_root_helpers()
+    _run_quiet(["rfkill", "unblock", "wifi"], timeout=2.0)
+    _run_quiet(["iw", "dev", "wlan0", "set", "power_save", "off"], timeout=2.0)
+    _run_quiet(["systemctl", "daemon-reload"], timeout=8.0)
+    _run_quiet(["systemctl", "enable", "--now", "pibrain-wifi-keepalive.timer"], timeout=8.0)
+    if shutil.which("nmcli"):
+        _run_quiet(["nmcli", "general", "reload"], timeout=5.0)
         try:
-            subprocess.run(
-                [iw_bin, "dev", "wlan0", "set", "power_save", "off"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=2.0,
+            res = subprocess.run(
+                ["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"],
+                capture_output=True,
+                text=True,
+                timeout=4.0,
                 check=False,
             )
+            for ln in res.stdout.splitlines():
+                parts = ln.split(":", 1)
+                if len(parts) == 2 and parts[1] == "802-11-wireless" and parts[0]:
+                    _run_quiet(
+                        [
+                            "nmcli",
+                            "connection",
+                            "modify",
+                            parts[0],
+                            "802-11-wireless.powersave",
+                            "2",
+                            "connection.autoconnect",
+                            "yes",
+                            "connection.autoconnect-retries",
+                            "0",
+                        ],
+                        timeout=4.0,
+                    )
         except Exception:
             pass
+    _run_quiet(["/usr/local/sbin/pibrain-wifi-keepalive.sh"], timeout=12.0)
+    _write_if_changed(WIFI_STAMP_PATH, "ok\n", 0o644)
 
 
 def enqueue(user: str) -> None:
-    """Fast root pre-start check (<50ms): ensure perms and spawn background installer if needed."""
-    try:
-        subprocess.run(
-            ["usermod", "-aG", "dialout,input,audio,video,render,tty", user],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=2.0,
-            check=False,
-        )
-    except Exception:
-        pass
+    """Fast root pre-start check (<50ms): ensure perms and spawn background setup if needed."""
+    _run_quiet(["usermod", "-aG", "dialout,input,audio,video,render,tty", user], timeout=2.0)
     if os.path.isdir("/etc/X11") and not _xwrapper_ok():
         _ensure_xwrapper()
-    _sync_root_helpers()
+    wifi_changed = _sync_root_helpers()
+
+    if (wifi_changed or not os.path.exists(WIFI_STAMP_PATH)) and shutil.which("systemd-run"):
+        _run_quiet(
+            [
+                "systemd-run",
+                "--no-block",
+                "--collect",
+                "--unit=pibrain-wifi-apply",
+                sys.executable,
+                os.path.abspath(__file__),
+                "--wifi-fix",
+            ],
+            timeout=3.0,
+        )
 
     if os.path.exists(STAMP_PATH) and _tools_ready():
         return
 
     if shutil.which("systemd-run"):
-        try:
-            subprocess.run(
-                [
-                    "systemd-run",
-                    "--no-block",
-                    "--collect",
-                    "--unit=pibrain-tools-install",
-                    sys.executable,
-                    os.path.abspath(__file__),
-                    "--install",
-                    user,
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3.0,
-                check=False,
-            )
-        except Exception:
-            pass
+        _run_quiet(
+            [
+                "systemd-run",
+                "--no-block",
+                "--collect",
+                "--unit=pibrain-tools-install",
+                sys.executable,
+                os.path.abspath(__file__),
+                "--install",
+                user,
+            ],
+            timeout=3.0,
+        )
 
 
 def install_all(user: str) -> None:
@@ -233,11 +427,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--enqueue", metavar="USER", help="Fast pre-start trigger")
     parser.add_argument("--install", metavar="USER", help="Run background install as root")
+    parser.add_argument("--wifi-fix", action="store_true", help="Apply Wi-Fi stability rules as root")
     args = parser.parse_args()
     if args.enqueue:
         enqueue(args.enqueue)
     elif args.install:
         install_all(args.install)
+    elif args.wifi_fix:
+        apply_wifi_fix()
 
 
 if __name__ == "__main__":

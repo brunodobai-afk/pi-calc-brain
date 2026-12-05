@@ -58,17 +58,19 @@ EOF
 sudo mkdir -p /etc/cloud
 sudo touch /etc/cloud/cloud-init.disabled
 
-# Re-disable cloud-init in cmdline.txt and enable headless HDMI KMS for VideoCore GPU
+# Re-disable cloud-init in cmdline.txt and enable headless HDMI KMS + stable BCM43438 Wi-Fi
 if [[ -f /boot/firmware/cmdline.txt ]]; then
   CMD_CUR="$(tr -d '\r\n' < /boot/firmware/cmdline.txt)"
-  if ! grep -q "cloud-init=disabled" <<<"${CMD_CUR}"; then
-    CMD_CUR="${CMD_CUR} cloud-init=disabled"
+  CMD_NEW="${CMD_CUR}"
+  grep -q "cloud-init=disabled" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} cloud-init=disabled"
+  grep -q "video=HDMI-A-1:" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} video=HDMI-A-1:640x480@60D"
+  grep -q "brcmfmac.roamoff=" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} brcmfmac.roamoff=1"
+  grep -q "brcmfmac.feature_disable=" <<<"${CMD_NEW}" || CMD_NEW="${CMD_NEW} brcmfmac.feature_disable=0x82000"
+  if [[ "${CMD_NEW}" != "${CMD_CUR}" ]]; then
+    printf '%s\n' "${CMD_NEW}" | sudo tee /boot/firmware/cmdline.txt >/dev/null
   fi
-  if ! grep -q "video=HDMI-A-1:" <<<"${CMD_CUR}"; then
-    CMD_CUR="${CMD_CUR} video=HDMI-A-1:640x480@60D"
-  fi
-  printf '%s\n' "${CMD_CUR}" | sudo tee /boot/firmware/cmdline.txt >/dev/null
 fi
+printf 'options brcmfmac roamoff=1 feature_disable=0x82000\n' | sudo tee /etc/modprobe.d/pibrain-brcmfmac.conf >/dev/null || true
 
 sudo mkdir -p "${INSTALL_DIR}/games"
 sudo cp -f "${SRC_DIR}/"*.py "${INSTALL_DIR}/"
